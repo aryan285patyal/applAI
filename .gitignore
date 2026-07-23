@@ -1,0 +1,18 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Personal data — keep OFF the public repo (use the *.example.* templates instead)
+myProfile.md
+config/candidate_facts.json
+IMPROVEMENTS.md
+jobs/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,11 @@
+{
+  "_comment": "TEMPLATE. Copy to config/candidate_facts.json and fill in your own values. These are the deterministic, gate-relevant facts Pass A uses to auto-fail jobs whose HARD + REQUIRED gates you definitively cannot meet. Leave a value 'unknown' to keep the job but flag it for manual review (unknowns are never auto-dropped).",
+  "drivers_license": "unknown",
+  "_drivers_license_options": ["none", "us_class_d", "us_standard", "international", "unknown"],
+  "federal_work_study_eligible": false,
+  "enrolled_student": true,
+  "cpr_first_aid_certified": false,
+  "_cpr_note": "Most roles say CPR/First Aid is 'obtained after hire', so it is NOT a gate. Only matters if a JD requires it before hire.",
+  "work_authorization": "<e.g. US citizen | permanent resident | F-1 on-campus | ...>",
+  "notes": "<free-text reminders, e.g. get a driver's license — several roles gate on it>"
+}

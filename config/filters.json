@@ -1,0 +1,6 @@
+{
+"maxPostingAgeDays": 30,
+"allowedCampuses": ["Tempe", "Polytechnic", "Downtown Phoenix", "Online"],
+"titleBlocklist": ["custodian", "grounds", "groundskeeper", "dining", "cashier", "kitchen"],
+"minRequiredCoverage": 0.0
+}
