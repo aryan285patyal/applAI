@@ -1,0 +1,111 @@
+"""gui_env.py — every tunable for the applAI terminal GUI lives here.
+
+Edit values in this file and re-run the app; app.py rebuilds its whole layout + theme from
+these values. Nothing about sizing or color is hard-coded in app.py.
+
+Sizing is proportional: the sidebar/main split uses Textual `fr` (fraction) units, so it
+scales with the window. SIDEBAR_FR=1 and MAIN_FR=7 means the sidebar is 1/(1+7) = 1/8 of the
+width and the main view is 7/8. Each sidebar cell takes an equal 1/len(CELLS) of the height.
+"""
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LAYOUT  (proportions — relative fractions, so they scale with the window)
+# ─────────────────────────────────────────────────────────────────────────────
+SIDEBAR_FR = 1        # width weight of the left task selector
+MAIN_FR = 7           # width weight of the right view  →  1 : 7  ==  1/8 : 7/8
+
+# Padding (in cells) inside the main view and inside each task cell.
+MAIN_PAD_X = 2
+MAIN_PAD_Y = 1
+CELL_PAD_X = 1
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BORDERS   (Textual border styles: "solid","round","heavy","double","thick","tall"...)
+# ─────────────────────────────────────────────────────────────────────────────
+CELL_BORDER_STYLE = "heavy"
+SIDEBAR_BORDER_STYLE = "heavy"
+MAIN_BORDER_STYLE = "heavy"
+SIDEBAR_TITLE = "TASKS"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SOLARIZED palette (Ethan Schoonover) — the 8 monotones + 8 accents
+# ─────────────────────────────────────────────────────────────────────────────
+BASE03 = "#002b36"
+BASE02 = "#073642"
+BASE01 = "#586e75"
+BASE00 = "#657b83"
+BASE0 = "#839496"
+BASE1 = "#93a1a1"
+BASE2 = "#eee8d5"
+BASE3 = "#fdf6e3"
+YELLOW = "#b58900"
+ORANGE = "#cb4b16"
+RED = "#dc322f"
+MAGENTA = "#d33682"
+VIOLET = "#6c71c4"
+BLUE = "#268bd2"
+CYAN = "#2aa198"
+GREEN = "#859900"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROLE COLORS  (which palette entry is used where — tweak these freely)
+# ─────────────────────────────────────────────────────────────────────────────
+APP_BG = BASE3            # off-white window background
+SIDEBAR_BG = BASE3
+SIDEBAR_BORDER = BASE00
+
+CELL_BG = BASE2           # light beige cells
+CELL_TEXT = BASE01        # dark text
+CELL_BORDER = BASE00
+
+SELECTED_BG = BASE01      # greyish when selected
+SELECTED_TEXT = BASE3     # light text when selected
+
+RUNALL_BG = CYAN          # teal "run all" cell
+RUNALL_TEXT = BASE3
+RUNALL_SEL_BG = BASE02    # flipped run-all when selected
+RUNALL_SEL_TEXT = CYAN
+
+MAIN_BG = BASE3
+MAIN_TEXT = BASE01
+MAIN_ACCENT = BLUE        # heading color in the main view
+MAIN_BORDER = BASE00
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CELLS  — exactly 8 (key, label). The one whose key == RUNALL_KEY is styled teal.
+# ─────────────────────────────────────────────────────────────────────────────
+CELLS = [
+    ("model", "Model"),
+    ("passA", "Pass A"),
+    ("passB", "Pass B"),
+    ("score", "Score"),
+    ("ph1", "ph1"),
+    ("ph2", "ph2"),
+    ("ph3", "ph3"),
+    ("runall", "Run all"),
+]
+RUNALL_KEY = "runall"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PLACEHOLDER text shown in the main view for each task (temporary — real views come later)
+# ─────────────────────────────────────────────────────────────────────────────
+PLACEHOLDER = {
+    "model": "Here you'll choose which local model powers each pass.",
+    "passA": "Requirement-extraction options for Pass A will live here.",
+    "passB": "Evidence-coverage options for Pass B will live here.",
+    "score": "Final tier + fit scoring options will live here.",
+    "ph1": "Placeholder task 1.",
+    "ph2": "Placeholder task 2.",
+    "ph3": "Placeholder task 3.",
+    "runall": "This will run the whole pipeline end to end.",
+}
+
+
+def placeholder(key: str, label: str) -> str:
+    """Rich-markup message proving task switching works."""
+    body = PLACEHOLDER.get(key, "")
+    return (
+        f"[b]▶  {label}[/b]\n\n"
+        f"{body}\n\n"
+        f"[dim]Task switching works — you are now on the “{label}” view.[/dim]"
+    )
