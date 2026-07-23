@@ -14,10 +14,19 @@ width and the main view is 7/8. Each sidebar cell takes an equal 1/len(CELLS) of
 SIDEBAR_FR = 1        # width weight of the left task selector
 MAIN_FR = 7           # width weight of the right view  →  1 : 7  ==  1/8 : 7/8
 
-# Padding (in cells) inside the main view and inside each task cell.
+# Padding (in cells) inside the main view.
 MAIN_PAD_X = 2
 MAIN_PAD_Y = 1
-CELL_PAD_X = 1
+
+# CELL_GAP = the uniform gap (in terminal cells) AROUND and BETWEEN the 8 boxes. It is
+# transparent margin, so the selection color never bleeds into it — the flip stays inside the
+# bordered square. CELL_PAD = padding INSIDE each box; keep it 0 so the box hugs its border.
+CELL_GAP = 1
+CELL_PAD = 0
+# Every cell is forced to this exact height (computed at runtime = (sidebar_height - gaps) // 8,
+# but never below CELL_MIN_HEIGHT). Any leftover rows are split above/below so the 8 identical
+# boxes stay centered. A heavy border needs >= 3 rows to show a line of text.
+CELL_MIN_HEIGHT = 3
 
 # ─────────────────────────────────────────────────────────────────────────────
 # BORDERS   (Textual border styles: "solid","round","heavy","double","thick","tall"...)

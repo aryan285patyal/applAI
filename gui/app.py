@@ -35,18 +35,17 @@ def build_css() -> str:
         height: 100%;
         background: {env.SIDEBAR_BG};
         border-right: {env.SIDEBAR_BORDER_STYLE} {env.SIDEBAR_BORDER};
-        padding: 0;
     }}
 
     TaskCell {{
-        height: 1fr;
         width: 100%;
+        margin-bottom: {env.CELL_GAP};
+        padding: {env.CELL_PAD};
         content-align: center middle;
         text-align: center;
         color: {env.CELL_TEXT};
         background: {env.CELL_BG};
         border: {env.CELL_BORDER_STYLE} {env.CELL_BORDER};
-        padding: 0 {env.CELL_PAD_X};
     }}
     TaskCell:hover {{
         text-style: bold;
@@ -124,6 +123,27 @@ class ApplaiGUI(App):
 
     def on_mount(self) -> None:
         self._refresh()
+        self.call_after_refresh(self._relayout)
+
+    def on_resize(self, event) -> None:
+        self._relayout()
+
+    def _relayout(self) -> None:
+        """Force all 8 cells to one identical integer height and center the stack, so the
+        sidebar height is divided equally no matter the window size."""
+        try:
+            sidebar = self.query_one("#sidebar")
+        except Exception:
+            return
+        n = len(env.CELLS)
+        g = env.CELL_GAP
+        h = sidebar.size.height
+        cell_h = max((h - (n + 1) * g) // n, env.CELL_MIN_HEIGHT)
+        leftover = max(h - (n * cell_h + n * g), 0)
+        top = max(leftover // 2, g)
+        sidebar.styles.padding = (top, g, 0, g)
+        for cell in self.query(TaskCell):
+            cell.styles.height = cell_h
 
     def action_move(self, delta: int) -> None:
         self.selected = (self.selected + delta) % len(env.CELLS)
