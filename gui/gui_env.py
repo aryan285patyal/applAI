@@ -126,12 +126,11 @@ def placeholder(key: str, label: str) -> str:
 # MODEL VIEW  (fills the right pane when the "Model" task is selected)
 # ═════════════════════════════════════════════════════════════════════════════
 # Three stacked sections, each a bordered box (the borders divide them). Heights use `fr`
-# weights so they scale with the window. Set all three to 1 for exact thirds — but note the
-# bordered 4x4 grid in section 3 needs a tall terminal at exact thirds, so section 3 is given
-# more room by default (sections 1 & 2 are placeholders for now). Tweak freely.
+# weights so they scale with the window; 1:1:1 = equal thirds. Section 3 scrolls vertically
+# when its assignment grid doesn't fit, so equal thirds always works.
 MODEL_SEC1_FR = 1                       # MONITORING height weight
 MODEL_SEC2_FR = 1                       # GPU · RUNTIME height weight
-MODEL_SEC3_FR = 2                       # PER-PASS ASSIGNMENT height weight
+MODEL_SEC3_FR = 1                       # PER-PASS ASSIGNMENT height weight
 # Padding is applied uniformly: MODEL_SECTION_GAP is the vertical gap BETWEEN sections AND
 # between the outer sections and the pane border (so top / between / bottom gaps all match);
 # MODEL_OUTER_PAD_X is the left/right inset to the pane border. These only move padding — the
@@ -163,7 +162,8 @@ ASSIGN_FIELD_ROWS = [                   # the 3 cells under each column's header
     ("input", "Input file  …"),
     ("output", "Output file  …"),
 ]
-ASSIGN_GAP = 1                          # gap between cells (rows) AND between columns
+ASSIGN_COL_GAP = 1                      # horizontal gap between the 4 columns
+ASSIGN_ROW_GAP = 0                      # vertical gap between cells within a column (reduced)
 ASSIGN_PAD = 0                          # inner padding of each cell (0 = fill hugs the border)
 ASSIGN_CELL_MIN_H = 3                   # a heavy border needs >= 3 rows to show text
 ASSIGN_COL_MIN_W = 8

@@ -13,7 +13,7 @@ Keys: ↑/↓ move selection · click a cell to select it · q quits.
 """
 
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal, Vertical, Container
+from textual.containers import Horizontal, Vertical, Container, VerticalScroll
 from textual.message import Message
 from textual.reactive import reactive
 from textual.widgets import Static, ContentSwitcher
@@ -99,7 +99,17 @@ def build_css() -> str:
     }}
     #model-sec1 {{ height: {env.MODEL_SEC1_FR}fr; }}
     #model-sec2 {{ height: {env.MODEL_SEC2_FR}fr; }}
-    #model-sec3 {{ height: {env.MODEL_SEC3_FR}fr; }}
+    /* section 3 scrolls vertically when the grid is taller than its (equal-third) height */
+    #model-sec3 {{
+        height: {env.MODEL_SEC3_FR}fr;
+        overflow-x: hidden;
+        scrollbar-size-vertical: 1;
+        scrollbar-background: {env.MODEL_SECTION_BG};
+        scrollbar-background-hover: {env.MODEL_SECTION_BG};
+        scrollbar-color: {env.MODEL_SECTION_BORDER};
+        scrollbar-color-hover: {env.MODEL_TITLE_COLOR};
+        scrollbar-color-active: {env.MODEL_TITLE_COLOR};
+    }}
     .section-placeholder {{
         width: 100%; height: 100%;
         content-align: center middle; text-align: center;
@@ -107,11 +117,11 @@ def build_css() -> str:
     }}
 
     /* ── section 3: 4 separate column "tables", each 4 equal cells ──────── */
-    #assign-row {{ width: 100%; height: 100%; }}
-    AssignColumn {{ height: 100%; }}          /* width set at runtime for identical columns */
+    #assign-row {{ width: 100%; height: auto; }}   /* auto so it can overflow -> scroll */
+    AssignColumn {{ height: auto; }}               /* width set at runtime for identical columns */
     AssignCell {{
-        width: 100%;                          /* height set at runtime for identical cells   */
-        margin-bottom: {env.ASSIGN_GAP};
+        width: 100%;                               /* height set at runtime for identical cells  */
+        margin-bottom: {env.ASSIGN_ROW_GAP};
         padding: {env.ASSIGN_PAD};
         content-align: center middle;
         text-align: center;
@@ -166,12 +176,14 @@ class AssignColumn(Vertical):
 
 
 class ModelView(Vertical):
+    _did_settle = False
+
     def compose(self) -> ComposeResult:
         with Container(id="model-sec1", classes="model-section"):
             yield Static(env.MODEL_SEC1_PLACEHOLDER, classes="section-placeholder")
         with Container(id="model-sec2", classes="model-section"):
             yield Static(env.MODEL_SEC2_PLACEHOLDER, classes="section-placeholder")
-        with Container(id="model-sec3", classes="model-section"):
+        with VerticalScroll(id="model-sec3", classes="model-section"):
             with Horizontal(id="assign-row"):
                 for key, label in env.ASSIGN_COLS:
                     yield AssignColumn(key, label)
@@ -180,33 +192,41 @@ class ModelView(Vertical):
         self.query_one("#model-sec1").border_title = env.MODEL_SEC1_TITLE
         self.query_one("#model-sec2").border_title = env.MODEL_SEC2_TITLE
         self.query_one("#model-sec3").border_title = env.MODEL_SEC3_TITLE
+        self._did_settle = False
         self.call_after_refresh(self.relayout_grid)
 
     def on_resize(self, event) -> None:
+        self._did_settle = False
         self.relayout_grid()
 
     def relayout_grid(self) -> None:
-        """Force identical column widths and identical cell heights (whole rows/cols),
-        with uniform gaps — the same discipline as the left selector, in 2-D."""
+        """Equalize the 4 column widths and the cell heights. Cell height fills section 3's
+        viewport when there is room; when the window is too short it clamps to the minimum and
+        the section scrolls vertically instead. A second settling pass lets the column widths
+        account for the scrollbar if it appears."""
         try:
+            sec = self.query_one("#model-sec3")
             row = self.query_one("#assign-row")
         except Exception:
             return
         cols = list(self.query(AssignColumn))
-        if not cols or row.size.width <= 0 or row.size.height <= 0:
+        if not cols or row.size.width <= 0 or sec.content_size.height <= 0:
             return
-        g = env.ASSIGN_GAP
+        cg, rg = env.ASSIGN_COL_GAP, env.ASSIGN_ROW_GAP
         nc = len(cols)
         nr = 1 + len(env.ASSIGN_FIELD_ROWS)  # header + field rows
-        col_w = equal_slots(row.size.width, nc, g, env.ASSIGN_COL_MIN_W)
-        cell_h = equal_slots(row.size.height, nr, g, env.ASSIGN_CELL_MIN_H)
-        row.styles.padding = (0, 0, 0, g)  # left edge gap; columns carry margin-right
+        col_w = equal_slots(row.size.width, nc, cg, env.ASSIGN_COL_MIN_W)
+        cell_h = equal_slots(sec.content_size.height, nr, rg, env.ASSIGN_CELL_MIN_H)
+        row.styles.padding = (0, 0, 0, cg)  # left edge gap; columns carry margin-right
         for col in cols:
             col.styles.width = col_w
-            col.styles.margin = (0, g, 0, 0)
-            col.styles.padding = (g, 0, 0, 0)  # top edge gap; cells carry margin-bottom
+            col.styles.margin = (0, cg, 0, 0)   # gap between columns
+            col.styles.padding = (rg, 0, 0, 0)  # small top inset; cells carry margin-bottom
             for cell in col.query(AssignCell):
                 cell.styles.height = cell_h
+        if not self._did_settle:
+            self._did_settle = True
+            self.call_after_refresh(self.relayout_grid)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -279,7 +299,9 @@ class ApplaiGUI(App):
         switcher = self.query_one("#main-switcher", ContentSwitcher)
         if key == "model":
             switcher.current = "view-model"
-            self.call_after_refresh(self.query_one(ModelView).relayout_grid)
+            mv = self.query_one(ModelView)
+            mv._did_settle = False
+            self.call_after_refresh(mv.relayout_grid)
         else:
             switcher.current = "view-generic"
             self.query_one("#view-generic", Static).update(env.placeholder(key, label))
