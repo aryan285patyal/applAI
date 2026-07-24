@@ -351,3 +351,34 @@ PASSB_RESULTS_COLS = ["ReqId", "Title", "Cov", "In", "Out"]
 PASSB_RESULTS_TABLE_TITLE = "all jobs"
 PASSB_COV_HIGH = 0.6                    # coverage >= this renders green
 PASSB_COV_MID = 0.35                    # >= this renders yellow, below renders red
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# SCORE VIEW  (final tier + fit scoring — mirrors the Pass A / Pass B layout)
+# ═════════════════════════════════════════════════════════════════════════════
+SCORE_CONFIG_TITLE = "CONFIG"
+SCORE_PROGRESS_TITLE = "PROGRESS"
+SCORE_LEDGER_TITLE = "SCORE LEDGER"
+SCORE_RUN_TITLE = "Run Score — live detail"
+SCORE_RESULTS_TITLE = "RESULTS  ·  shortlist"
+SCORE_RUN_BTN_LABEL = "▶  Run Score"
+SCORE_RUN_IDLE_PROMPT = "(the rubric + profile + coverage table sent to the model streams here)"
+SCORE_RUN_IDLE_OUTPUT = "(tier, fitScore, reason, matched/missing skills stream here)"
+
+# Tier colors — 1 = direct match, 2 = STEM academic support, 3 = general/easy
+SCORE_TIER_COLORS = {1: GREEN, 2: CYAN, 3: BLUE}
+SCORE_TIER_LABELS = {1: "tier 1  direct match", 2: "tier 2  STEM support", 3: "tier 3  general"}
+SCORE_TIER_LABEL_WIDTH = 22
+
+# fitScore histogram buckets + banding
+SCORE_HIST_BUCKETS = [(0, 20), (20, 40), (40, 60), (60, 80), (80, 101)]
+SCORE_HIST_LABEL_WIDTH = 10
+SCORE_HIST_COLOR = VIOLET
+SCORE_FIT_HIGH = 60                     # >= renders green
+SCORE_FIT_MID = 35                      # >= renders yellow, below renders red
+SCORE_FIT_BAR_WIDTH = 10                # inline mini-bar next to each fit number
+
+# Results table
+SCORE_RESULTS_COLS = ["#", "ReqId", "Title", "Tier", "Fit", "In", "Out"]
+SCORE_RESULTS_TABLE_TITLE = "ranked shortlist"
+SCORE_TOP_N_HIGHLIGHT = 3               # rows above this rank get a bold marker

@@ -182,7 +182,7 @@ def build_css() -> str:
     #fb-cancel {{ min-width: 14; margin: 0 1; background: {env.FB_CANCEL_BG}; color: {env.FB_CANCEL_TEXT}; }}
 
     /* ── Pass A / Pass B views (scrolling stack of bordered sections) ───── */
-    PassAView, PassBView {{
+    PassAView, PassBView, ScoreView {{
         width: 100%; height: 100%;
         padding: {env.PASSA_SECTION_GAP} {env.PASSA_OUTER_PAD_X} 0 {env.PASSA_OUTER_PAD_X};
         scrollbar-size-vertical: 1;
@@ -201,31 +201,31 @@ def build_css() -> str:
         border-title-align: center;
     }}
 
-    #pa-config-row, #pb-config-row {{ width: 100%; height: auto; }}
+    #pa-config-row, #pb-config-row, #sc-config-row {{ width: 100%; height: auto; }}
     .pa-chip {{ width: 1fr; height: auto; margin-right: 1; }}
     .pa-chip-label {{ color: {env.PASSA_CHIP_LABEL}; }}
     .pa-chip > AssignCell {{ height: 3; }}     /* editable cell — same widget as the model grid */
-    #pa-status, #pb-status {{ width: auto; min-width: 11; content-align: center middle; text-align: center; text-style: bold; }}
+    #pa-status, #pb-status, #sc-status {{ width: auto; min-width: 11; content-align: center middle; text-align: center; text-style: bold; }}
 
     .pa-head {{ width: 100%; height: 1; }}
     .pa-head-label {{ width: 1fr; color: {env.MAIN_TEXT}; }}
     .pa-head-count {{ width: auto; text-align: right; text-style: bold; }}
-    #pa-bar, #pb-bar {{ width: 100%; height: {env.PASSA_BAR_HEIGHT}; background: {env.PASSA_BAR_TRACK}; margin: 1 0; }}
-    #pa-bar-fill, #pb-bar-fill {{ height: 100%; width: 0%; background: {env.PASSA_BAR_FILL}; }}
-    #pa-cards, #pb-cards {{ width: 100%; height: auto; margin-bottom: 1; }}
+    #pa-bar, #pb-bar, #sc-bar {{ width: 100%; height: {env.PASSA_BAR_HEIGHT}; background: {env.PASSA_BAR_TRACK}; margin: 1 0; }}
+    #pa-bar-fill, #pb-bar-fill, #sc-bar-fill {{ height: 100%; width: 0%; background: {env.PASSA_BAR_FILL}; }}
+    #pa-cards, #pb-cards, #sc-cards {{ width: 100%; height: auto; margin-bottom: 1; }}
     .pa-card {{ width: 1fr; height: auto; margin-right: 1; padding: 0 1; background: {env.PASSA_CARD_BG}; }}
     .pa-card-label {{ color: {env.PASSA_CARD_LABEL}; }}
     .pa-card-value {{ text-style: bold; color: {env.PASSA_METRIC_COLOR}; }}
     .pa-card-value.pa-in {{ color: {env.PASSA_IN_COLOR}; }}
     .pa-card-value.pa-out {{ color: {env.PASSA_OUT_COLOR}; }}
     .pa-subtle {{ color: {env.PASSA_CHIP_LABEL}; }}
-    #pa-inout, #pb-inout {{ width: 100%; height: {env.PASSA_INOUT_HEIGHT}; }}
-    #pa-inout-in, #pb-inout-in {{ background: {env.PASSA_IN_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
-    #pa-inout-out, #pb-inout-out {{ background: {env.PASSA_OUT_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
+    #pa-inout, #pb-inout, #sc-inout {{ width: 100%; height: {env.PASSA_INOUT_HEIGHT}; }}
+    #pa-inout-in, #pb-inout-in, #sc-inout-in {{ background: {env.PASSA_IN_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
+    #pa-inout-out, #pb-inout-out, #sc-inout-out {{ background: {env.PASSA_OUT_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
 
-    #pa-run-head, #pb-run-head {{ width: 100%; height: auto; }}
-    #pa-run-btn, #pb-run-btn {{ min-width: 18; margin-right: 2; background: {env.PASSA_RUN_BTN_BG}; color: {env.PASSA_RUN_BTN_TEXT}; }}
-    #pa-run-status, #pb-run-status {{ width: 1fr; content-align: left middle; color: {env.MAIN_TEXT}; }}
+    #pa-run-head, #pb-run-head, #sc-run-head {{ width: 100%; height: auto; }}
+    #pa-run-btn, #pb-run-btn, #sc-run-btn {{ min-width: 18; margin-right: 2; background: {env.PASSA_RUN_BTN_BG}; color: {env.PASSA_RUN_BTN_TEXT}; }}
+    #pa-run-status, #pb-run-status, #sc-run-status {{ width: 1fr; content-align: left middle; color: {env.MAIN_TEXT}; }}
     .pa-mono {{ width: 100%; height: auto; background: {env.PASSA_RUN_MONO_BG}; color: {env.PASSA_RUN_MONO_TEXT}; padding: 0 1; margin-bottom: 1; }}
 
     .pa-table {{
@@ -366,6 +366,37 @@ def load_passb_data() -> dict:
     return {"scan": scan.name, "to_scan": to_scan, "passed": passed, "rejected": rejected,
             "status": status, "covs": covs, "hist": hist,
             "avg_cov": (sum(covs) / len(covs)) if covs else None}
+
+
+def load_score_data() -> dict:
+    """Read the Score pass inputs/outputs (tier + fitScore shortlist)."""
+    scan = latest_scan_dir()
+
+    def read(name: str) -> dict:
+        p = scan / name
+        if not p.exists():
+            return {}
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+
+    to_scan = read("filter_B_passed_jobs.json").get("jobs", [])
+    out = read("filtered_jobs.json")
+    scored = out.get("jobs", [])
+    unscored = out.get("unscored", [])
+
+    tiers = Counter(j.get("tier") for j in scored if isinstance(j.get("tier"), int))
+    fits = [j.get("fitScore") for j in scored if isinstance(j.get("fitScore"), (int, float))]
+    hist = []
+    for lo, hi in env.SCORE_HIST_BUCKETS:
+        hist.append((f"{lo}-{min(hi, 100)}", sum(1 for f in fits if lo <= f < hi)))
+
+    return {"scan": scan.name, "to_scan": to_scan, "scored": scored, "unscored": unscored,
+            "tiers": tiers, "fits": fits, "hist": hist,
+            "avg_fit": (sum(fits) / len(fits)) if fits else None,
+            "top_fit": max(fits) if fits else None,
+            "model": out.get("model")}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -889,6 +920,188 @@ class PassBView(VerticalScroll):
         self.query_one("#pb-table-all", Static).update(t)
 
 
+class ScoreView(VerticalScroll):
+    """Final scoring view: tier mix, fit distribution, and the ranked shortlist."""
+
+    _pct = 0
+    _in = 0
+    _out = 0
+
+    def compose(self) -> ComposeResult:
+        with Container(id="sc-config", classes="passa-section"):
+            with Horizontal(id="sc-config-row"):
+                for fkey, flabel in env.ASSIGN_FIELD_ROWS:
+                    with Container(classes="pa-chip"):
+                        yield Static(fkey, classes="pa-chip-label")
+                        yield AssignCell(flabel, "score", fkey, prefix="sccell")
+                yield Static("idle", id="sc-status")
+
+        with Container(id="sc-progress", classes="passa-section"):
+            with Horizontal(classes="pa-head"):
+                yield Static("progress", classes="pa-head-label")
+                yield Static("", id="sc-progress-count", classes="pa-head-count")
+            with Container(id="sc-bar"):
+                yield Static("", id="sc-bar-fill")
+            with Horizontal(id="sc-cards"):
+                yield _pa_metric("scored", "0", "pa-in", "sc-card-in")
+                yield _pa_metric("unscored", "0", "pa-out", "sc-card-out")
+                yield _pa_metric("avg fit", "—", "", "sc-card-avg")
+                yield _pa_metric("top fit", "—", "", "sc-card-top")
+            yield Static("scored vs unscored", classes="pa-subtle")
+            with Horizontal(id="sc-inout"):
+                yield Static("", id="sc-inout-in")
+                yield Static("", id="sc-inout-out")
+
+        with Container(id="sc-ledger", classes="passa-section"):
+            yield Static("", id="sc-ledger-body")
+
+        with Collapsible(title=env.SCORE_RUN_TITLE, collapsed=True, id="sc-run",
+                         classes="passa-section"):
+            with Horizontal(id="sc-run-head"):
+                yield Button(env.SCORE_RUN_BTN_LABEL, id="sc-run-btn")
+                yield Static("idle · press Run to start", id="sc-run-status")
+            yield Static("prompt sent", classes="pa-subtle")
+            yield Static(env.SCORE_RUN_IDLE_PROMPT, id="sc-run-prompt", classes="pa-mono")
+            yield Static("model output", classes="pa-subtle")
+            yield Static(env.SCORE_RUN_IDLE_OUTPUT, id="sc-run-output", classes="pa-mono")
+
+        with Container(id="sc-results", classes="passa-section"):
+            yield Static("", id="sc-table-all", classes="pa-table")
+
+    def on_mount(self) -> None:
+        for sid, title in (("sc-config", env.SCORE_CONFIG_TITLE),
+                           ("sc-progress", env.SCORE_PROGRESS_TITLE),
+                           ("sc-ledger", env.SCORE_LEDGER_TITLE),
+                           ("sc-results", env.SCORE_RESULTS_TITLE)):
+            self.query_one(f"#{sid}").border_title = title
+        self.refresh_data()
+
+    def on_resize(self, event) -> None:
+        self._draw_bars()
+
+    def _draw_bars(self) -> None:
+        try:
+            track = self.query_one("#sc-bar")
+            row = self.query_one("#sc-inout")
+        except Exception:
+            return
+        tw = track.size.width
+        if tw > 0:
+            self.query_one("#sc-bar-fill", Static).styles.width = max(0, round(tw * self._pct / 100))
+        rw = row.size.width
+        if rw > 0:
+            total = self._in + self._out
+            in_w = rw if total <= 0 else round(rw * self._in / total)
+            self.query_one("#sc-inout-in", Static).styles.width = in_w
+            self.query_one("#sc-inout-out", Static).styles.width = max(0, rw - in_w)
+
+    def _fit_color(self, fit) -> str:
+        if not isinstance(fit, (int, float)):
+            return env.PASSA_GATE_TRACK_COLOR
+        if fit >= env.SCORE_FIT_HIGH:
+            return env.PASSB_MET_COLOR
+        if fit >= env.SCORE_FIT_MID:
+            return env.PASSB_PARTIAL_COLOR
+        return env.PASSB_MISSING_COLOR
+
+    def _fit_cell(self, fit) -> str:
+        """A number plus an inline mini-bar, so rank is readable at a glance."""
+        if not isinstance(fit, (int, float)):
+            return "—"
+        w = env.SCORE_FIT_BAR_WIDTH
+        filled = max(0, min(w, round(w * fit / 100)))
+        c = self._fit_color(fit)
+        return (f"[{c}]{int(fit):>3}[/] [{c}]{env.PASSA_GATE_BAR_CHAR * filled}[/]"
+                f"[{env.PASSA_GATE_TRACK_COLOR}]{env.PASSA_GATE_TRACK_CHAR * (w - filled)}[/]")
+
+    def _ledger_markup(self, d: dict) -> str:
+        lines = []
+        scored = d["scored"]
+        if not scored:
+            return f"[{env.PASSA_GATE_TRACK_COLOR}]no scores yet — run Score[/]"
+        tiers = d["tiers"]
+        tpeak = max(tiers.values()) or 1
+        lw = env.SCORE_TIER_LABEL_WIDTH
+        lines.append(f"[{env.PASSA_GATE_TRACK_COLOR}]tier mix ({len(scored)} jobs)[/]")
+        for tier in (1, 2, 3):
+            n = tiers.get(tier, 0)
+            color = env.SCORE_TIER_COLORS.get(tier, env.PASSA_GATE_TRACK_COLOR)
+            label = env.SCORE_TIER_LABELS.get(tier, f"tier {tier}")
+            pct = round(n / len(scored) * 100)
+            lines.append(f"{label:<{lw}} {bar_markup(n, tpeak, color)} [{color}]{n:>3}[/] "
+                         f"[{env.PASSA_GATE_TRACK_COLOR}]{pct:>3}%[/]")
+        lines.append("")
+        lines.append(f"[{env.PASSA_GATE_TRACK_COLOR}]fit-score distribution[/]")
+        hpeak = max((n for _, n in d["hist"]), default=1) or 1
+        hw = env.SCORE_HIST_LABEL_WIDTH
+        for label, n in d["hist"]:
+            lines.append(f"{label:<{hw}} {bar_markup(n, hpeak, env.SCORE_HIST_COLOR)} "
+                         f"[{env.SCORE_HIST_COLOR}]{n:>3}[/]")
+        return "\n".join(lines)
+
+    def refresh_data(self) -> None:
+        d = load_score_data()
+        scored, unscored = d["scored"], d["unscored"]
+        total = len(d["to_scan"]) or (len(scored) + len(unscored))
+        done = len(scored) + len(unscored)
+        pct = int(round(done / total * 100)) if total else 0
+        status = "done" if (done and done >= total) else ("running" if done else "idle")
+
+        pill = self.query_one("#sc-status", Static)
+        pill.update(f" {status} ")
+        bg, fg = env.PASSA_STATUS[status]
+        pill.styles.background = bg
+        pill.styles.color = fg
+
+        self.query_one("#sc-progress-count", Static).update(f"{done} / {total} · {pct}%")
+        self.query_one("#sc-card-in-val", Static).update(str(len(scored)))
+        self.query_one("#sc-card-out-val", Static).update(str(len(unscored)))
+        avg, top = d["avg_fit"], d["top_fit"]
+        self.query_one("#sc-card-avg-val", Static).update("—" if avg is None else f"{avg:.0f}")
+        self.query_one("#sc-card-top-val", Static).update("—" if top is None else f"{int(top)}")
+        self.query_one("#sc-inout-in", Static).update(f"scored {len(scored)}")
+        self.query_one("#sc-inout-out", Static).update(f"unscored {len(unscored)}")
+        self._pct, self._in, self._out = pct, len(scored), len(unscored)
+        self._draw_bars()
+        self.call_after_refresh(self._draw_bars)
+
+        self.query_one("#sc-ledger-body", Static).update(self._ledger_markup(d))
+        self._fill_results(d)
+
+    def _fill_results(self, d: dict) -> None:
+        sep = env.PASSA_RESULTS_FACTOR_SEP
+        tw = env.PASSA_RESULTS_TITLE_WIDTH
+        rows = sorted(d["scored"], key=lambda j: j.get("fitScore") or 0, reverse=True)
+
+        t = ruled_table(env.SCORE_RESULTS_COLS,
+                        [env.PASSA_RESULTS_ID_COLOR, env.PASSA_RESULTS_ID_COLOR,
+                         env.PASSA_RESULTS_TITLE_COLOR, env.PASSA_RESULTS_ID_COLOR,
+                         env.PASSA_RESULTS_ID_COLOR,
+                         env.PASSA_RESULTS_IN_COLOR, env.PASSA_RESULTS_OUT_COLOR],
+                        env.PASSA_RESULTS_GRID_COLOR, env.PASSA_RESULTS_HEADER_COLOR,
+                        f"{env.SCORE_RESULTS_TABLE_TITLE} ({len(rows)})")
+
+        for i, j in enumerate(rows, start=1):
+            tier = j.get("tier")
+            tcolor = env.SCORE_TIER_COLORS.get(tier, env.PASSA_GATE_TRACK_COLOR)
+            rank = f"[b]{i}[/b]" if i <= env.SCORE_TOP_N_HIGHLIGHT else str(i)
+            t.add_row(
+                rank,
+                j.get("jobReqId", ""),
+                (j.get("title", "") or "")[:tw],
+                f"[{tcolor}]{tier if tier is not None else '—'}[/]",
+                self._fit_cell(j.get("fitScore")),
+                sep.join((j.get("matchedSkills") or [])[:4]),
+                sep.join((j.get("missingSkills") or [])[:4]),
+            )
+
+        for u in d["unscored"]:
+            t.add_row("—", u.get("jobReqId", ""), (u.get("title", "") or "")[:tw],
+                      "—", "—", "", u.get("reason", "unscored"))
+
+        self.query_one("#sc-table-all", Static).update(t)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # File browser modal
 # ─────────────────────────────────────────────────────────────────────────────
@@ -982,6 +1195,7 @@ class ApplaiGUI(App):
                     yield ModelView(id="view-model")
                     yield PassAView(id="view-passa")
                     yield PassBView(id="view-passb")
+                    yield ScoreView(id="view-score")
 
     def on_mount(self) -> None:
         self._refresh()
@@ -1034,8 +1248,9 @@ class ApplaiGUI(App):
         self.push_screen(FileBrowserModal(browser_root(), title, mode, default_name), closed)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id in ("pa-run-btn", "pb-run-btn"):
-            which = "Pass A" if event.button.id.startswith("pa") else "Pass B"
+        run_labels = {"pa-run-btn": "Pass A", "pb-run-btn": "Pass B", "sc-run-btn": "Score"}
+        if event.button.id in run_labels:
+            which = run_labels[event.button.id]
             self.notify(f"{which} run wiring comes next — live progress will stream here.",
                         title=f"Run {which}", timeout=4)
 
@@ -1076,6 +1291,9 @@ class ApplaiGUI(App):
         elif key == "passB":
             switcher.current = "view-passb"
             self.call_after_refresh(self.query_one(PassBView).refresh_data)
+        elif key == "score":
+            switcher.current = "view-score"
+            self.call_after_refresh(self.query_one(ScoreView).refresh_data)
         else:
             switcher.current = "view-generic"
             self.query_one("#view-generic", Static).update(env.placeholder(key, label))
