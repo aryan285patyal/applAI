@@ -175,6 +175,31 @@ ASSIGN_FIELD_BG = BASE2                 # the model / input / output cells
 ASSIGN_FIELD_TEXT = BASE01
 ASSIGN_CHOSEN_TEXT = BLUE               # text color of an Input/Output cell once a path is set
 
+# The header (title) row stays locked while the field cells scroll. Each header is split into
+# a title (ASSIGN_TITLE_FR) and a "D" default button (ASSIGN_DBTN_FR) = 4/5 : 1/5.
+ASSIGN_TITLE_FR = 4
+ASSIGN_DBTN_FR = 1
+ASSIGN_DBTN_LABEL = "D"
+ASSIGN_DBTN_BG = BASE03
+ASSIGN_DBTN_TEXT = CYAN
+ASSIGN_DBTN_BG_HOVER = CYAN
+ASSIGN_DBTN_TEXT_HOVER = BASE03
+
+# The "D" button fills a column's fields with these defaults. File names resolve inside the
+# current scan folder jobs/scan_<date> (SCAN_DIR_FMT). Model strings should match scripts/llm.py.
+SCAN_DIR_FMT = "scan_%Y-%m-%d"
+ASSIGN_DEFAULTS = {
+    "passA": {"model": "qwen3:30b-a3b-instruct-2507-q4_K_M",
+              "input": "filter_script_passed_jobs.json",
+              "output": "filter_A_passed_jobs.json"},
+    "passB": {"model": "gemma4:26b",
+              "input": "filter_A_passed_jobs.json",
+              "output": "filter_B_passed_jobs.json"},
+    "score": {"model": "gemma4:26b",
+              "input": "filter_B_passed_jobs.json",
+              "output": "filtered_jobs.json"},
+}
+
 # ── File-browser modal (opens when an Input/Output cell is clicked) ──────────
 FILE_BROWSER_ROOT = "jobs"              # default folder to open, relative to the project root
 FB_PATH_PLACEHOLDER = "enter path here"
@@ -200,3 +225,8 @@ FB_CANCEL_BG = BASE01                   # Cancel button (muted)
 FB_CANCEL_TEXT = BASE3
 FB_OK_BG = BLUE                         # the placeholder OK button next to the path input
 FB_OK_TEXT = BASE3
+FB_SELECT_LABEL = "Select"              # confirm button label, input mode
+FB_SAVE_LABEL = "Save here"             # confirm button label, output mode
+FB_NAME_PLACEHOLDER = "selected file"   # the name field below the tree (input mode = read-only)
+FB_NAME_BG = BASE2
+FB_NAME_TEXT = BASE01

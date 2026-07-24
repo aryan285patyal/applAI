@@ -12,6 +12,7 @@ Run:  uv run python gui/app.py      (or:  python gui/app.py)
 Keys: ↑/↓ move selection · click a cell to select it · q quits.
 """
 
+from datetime import datetime
 from pathlib import Path
 
 from textual.app import App, ComposeResult
@@ -102,9 +103,17 @@ def build_css() -> str:
     }}
     #model-sec1 {{ height: {env.MODEL_SEC1_FR}fr; }}
     #model-sec2 {{ height: {env.MODEL_SEC2_FR}fr; }}
-    /* section 3 scrolls vertically when the grid is taller than its (equal-third) height */
-    #model-sec3 {{
-        height: {env.MODEL_SEC3_FR}fr;
+    #model-sec3 {{ height: {env.MODEL_SEC3_FR}fr; }}
+    .section-placeholder {{
+        width: 100%; height: 100%;
+        content-align: center middle; text-align: center;
+        color: {env.MODEL_PLACEHOLDER_TEXT};
+    }}
+
+    /* ── section 3: locked header row + scrolling field grid ────────────── */
+    #assign-header {{ width: 100%; height: auto; }}
+    #assign-scroll {{
+        width: 100%; height: 1fr;
         overflow-x: hidden;
         scrollbar-size-vertical: 1;
         scrollbar-background: {env.MODEL_SECTION_BG};
@@ -113,14 +122,7 @@ def build_css() -> str:
         scrollbar-color-hover: {env.MODEL_TITLE_COLOR};
         scrollbar-color-active: {env.MODEL_TITLE_COLOR};
     }}
-    .section-placeholder {{
-        width: 100%; height: 100%;
-        content-align: center middle; text-align: center;
-        color: {env.MODEL_PLACEHOLDER_TEXT};
-    }}
-
-    /* ── section 3: 4 separate column "tables", each 4 equal cells ──────── */
-    #assign-row {{ width: 100%; height: auto; }}   /* auto so it can overflow -> scroll */
+    #assign-row {{ width: 100%; height: auto; }}
     AssignColumn {{ height: auto; }}               /* width set at runtime for identical columns */
     AssignCell {{
         width: 100%;                               /* height set at runtime for identical cells  */
@@ -128,11 +130,28 @@ def build_css() -> str:
         padding: {env.ASSIGN_PAD};
         content-align: center middle;
         text-align: center;
+        background: {env.ASSIGN_FIELD_BG};
+        color: {env.ASSIGN_FIELD_TEXT};
         border: {env.ASSIGN_BORDER_STYLE} {env.ASSIGN_CELL_BORDER};
     }}
-    AssignCell.header {{ background: {env.ASSIGN_HEADER_BG}; color: {env.ASSIGN_HEADER_TEXT}; text-style: bold; }}
-    AssignCell.field  {{ background: {env.ASSIGN_FIELD_BG};  color: {env.ASSIGN_FIELD_TEXT}; }}
-    AssignCell.field.chosen {{ color: {env.ASSIGN_CHOSEN_TEXT}; text-style: bold; }}
+    AssignCell.chosen {{ color: {env.ASSIGN_CHOSEN_TEXT}; text-style: bold; }}
+
+    HeaderCell {{
+        layout: horizontal;
+        background: {env.ASSIGN_HEADER_BG};
+        border: {env.ASSIGN_BORDER_STYLE} {env.ASSIGN_CELL_BORDER};
+    }}
+    .header-title {{
+        width: {env.ASSIGN_TITLE_FR}fr; height: 100%;
+        content-align: center middle; text-align: center;
+        color: {env.ASSIGN_HEADER_TEXT}; text-style: bold;
+    }}
+    DButton {{
+        width: {env.ASSIGN_DBTN_FR}fr; height: 100%;
+        content-align: center middle; text-align: center;
+        background: {env.ASSIGN_DBTN_BG}; color: {env.ASSIGN_DBTN_TEXT}; text-style: bold;
+    }}
+    DButton:hover {{ background: {env.ASSIGN_DBTN_BG_HOVER}; color: {env.ASSIGN_DBTN_TEXT_HOVER}; }}
 
     /* ── file-browser modal: dim scrim + a box centered over the model view ── */
     FileBrowserModal {{ background: {env.FB_SCRIM_COLOR} {env.FB_SCRIM_OPACITY}; }}
@@ -158,10 +177,36 @@ def build_css() -> str:
         color: {env.FB_TREE_TEXT};
         border: {env.FB_TREE_BORDER_STYLE} {env.FB_TREE_BORDER};
     }}
-    #fb-actions {{ height: auto; width: 100%; align-horizontal: right; }}
-    #fb-select {{ min-width: 12; margin-left: 1; background: {env.FB_SELECT_BG}; color: {env.FB_SELECT_TEXT}; }}
-    #fb-cancel {{ min-width: 12; margin-left: 1; background: {env.FB_CANCEL_BG}; color: {env.FB_CANCEL_TEXT}; }}
+    #fb-name {{ width: 100%; background: {env.FB_NAME_BG}; color: {env.FB_NAME_TEXT}; margin-bottom: 1; }}
+    #fb-actions {{ height: auto; width: 100%; align-horizontal: center; }}
+    #fb-select {{ min-width: 14; margin: 0 1; background: {env.FB_SELECT_BG}; color: {env.FB_SELECT_TEXT}; }}
+    #fb-cancel {{ min-width: 14; margin: 0 1; background: {env.FB_CANCEL_BG}; color: {env.FB_CANCEL_TEXT}; }}
     """
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Helpers
+# ─────────────────────────────────────────────────────────────────────────────
+def project_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def browser_root() -> str:
+    """The default folder the tree opens on (FILE_BROWSER_ROOT, resolved from project root)."""
+    root = project_root() / env.FILE_BROWSER_ROOT
+    return str(root if root.exists() else project_root())
+
+
+def default_scan_dir() -> Path:
+    """jobs/scan_<today> — where the pipeline reads/writes by default."""
+    return project_root() / env.FILE_BROWSER_ROOT / datetime.now().strftime(env.SCAN_DIR_FMT)
+
+
+def col_label(key: str) -> str:
+    for k, label in env.ASSIGN_COLS:
+        if k == key:
+            return label
+    return key
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -190,22 +235,52 @@ class TaskCell(Static):
 # Model view (right pane): three sections; section 3 = per-pass assignment grid
 # ─────────────────────────────────────────────────────────────────────────────
 class AssignCell(Static):
-    """One cell of the per-pass grid. Input/Output cells open the file browser on click."""
+    """A field cell (model / input / output). Input/Output cells open the file browser."""
 
     class OpenFileBrowser(Message):
         def __init__(self, cell: "AssignCell") -> None:
             self.cell = cell
             super().__init__()
 
-    def __init__(self, text: str, role: str, col_key: str, field_key: str) -> None:
+    def __init__(self, text: str, col_key: str, field_key: str) -> None:
         super().__init__(text, id=f"acell-{col_key}-{field_key}")
-        self.add_class(role)  # "header" or "field"
+        self.add_class("field")
         self.col_key = col_key
         self.field_key = field_key
+        self._path: str | None = None
 
     def on_click(self) -> None:
         if self.field_key in ("input", "output"):
             self.post_message(self.OpenFileBrowser(self))
+
+
+class DButton(Static):
+    """The small 'D' button in a header cell that fills a column with default values."""
+
+    class Pressed(Message):
+        def __init__(self, key: str) -> None:
+            self.key = key
+            super().__init__()
+
+    def __init__(self, key: str) -> None:
+        super().__init__(env.ASSIGN_DBTN_LABEL, id=f"dbtn-{key}")
+        self.key_ = key
+
+    def on_click(self) -> None:
+        self.post_message(self.Pressed(self.key_))
+
+
+class HeaderCell(Horizontal):
+    """A locked column header: title (4/5) + the 'D' default button (1/5)."""
+
+    def __init__(self, key: str, label: str) -> None:
+        super().__init__(id=f"hcell-{key}")
+        self.key_ = key
+        self.label_ = label
+
+    def compose(self) -> ComposeResult:
+        yield Static(self.label_, classes="header-title")
+        yield DButton(self.key_)
 
 
 class AssignColumn(Vertical):
@@ -215,9 +290,8 @@ class AssignColumn(Vertical):
         self.label_ = label
 
     def compose(self) -> ComposeResult:
-        yield AssignCell(self.label_, "header", self.key_, "header")
         for rkey, rlabel in env.ASSIGN_FIELD_ROWS:
-            yield AssignCell(rlabel, "field", self.key_, rkey)
+            yield AssignCell(rlabel, self.key_, rkey)
 
 
 class ModelView(Vertical):
@@ -228,10 +302,14 @@ class ModelView(Vertical):
             yield Static(env.MODEL_SEC1_PLACEHOLDER, classes="section-placeholder")
         with Container(id="model-sec2", classes="model-section"):
             yield Static(env.MODEL_SEC2_PLACEHOLDER, classes="section-placeholder")
-        with VerticalScroll(id="model-sec3", classes="model-section"):
-            with Horizontal(id="assign-row"):
+        with Container(id="model-sec3", classes="model-section"):
+            with Horizontal(id="assign-header"):
                 for key, label in env.ASSIGN_COLS:
-                    yield AssignColumn(key, label)
+                    yield HeaderCell(key, label)
+            with VerticalScroll(id="assign-scroll"):
+                with Horizontal(id="assign-row"):
+                    for key, label in env.ASSIGN_COLS:
+                        yield AssignColumn(key, label)
 
     def on_mount(self) -> None:
         self.query_one("#model-sec1").border_title = env.MODEL_SEC1_TITLE
@@ -245,28 +323,39 @@ class ModelView(Vertical):
         self.relayout_grid()
 
     def relayout_grid(self) -> None:
-        """Equalize the 4 column widths and the cell heights. Cell height fills section 3's
-        viewport when there is room; when the window is too short it clamps to the minimum and
-        the section scrolls vertically instead. A second settling pass lets the column widths
-        account for the scrollbar if it appears."""
+        """Identical column widths + cell heights. The header row is locked above a scrolling
+        field grid; cell height fills section 3 when there's room and clamps to the minimum
+        (scrolling the fields) when the window is short. The header is right-padded to match
+        the scroll's scrollbar gutter so headers stay aligned with the columns."""
         try:
             sec = self.query_one("#model-sec3")
+            header = self.query_one("#assign-header")
+            scroll = self.query_one("#assign-scroll")
             row = self.query_one("#assign-row")
         except Exception:
             return
         cols = list(self.query(AssignColumn))
-        if not cols or row.size.width <= 0 or sec.content_size.height <= 0:
+        hcells = list(self.query(HeaderCell))
+        if not cols or scroll.content_size.width <= 0 or sec.content_size.height <= 0:
             return
         cg, rg = env.ASSIGN_COL_GAP, env.ASSIGN_ROW_GAP
         nc = len(cols)
         nr = 1 + len(env.ASSIGN_FIELD_ROWS)  # header + field rows
-        col_w = equal_slots(row.size.width, nc, cg, env.ASSIGN_COL_MIN_W)
+        # Base column width on the TIGHTER of the header row / scroll viewport widths so the
+        # header cells fit exactly and stay aligned with the columns whether or not the field
+        # grid is showing a scrollbar (the wider one just keeps a hair of trailing space).
+        avail = min(header.size.width, scroll.content_size.width)
+        col_w = equal_slots(avail, nc, cg, env.ASSIGN_COL_MIN_W)
         cell_h = equal_slots(sec.content_size.height, nr, rg, env.ASSIGN_CELL_MIN_H)
-        row.styles.padding = (0, 0, 0, cg)  # left edge gap; columns carry margin-right
+        header.styles.padding = (0, 0, 0, cg)
+        row.styles.padding = (0, 0, 0, cg)
+        for hc in hcells:
+            hc.styles.width = col_w
+            hc.styles.height = cell_h
+            hc.styles.margin = (0, cg, 0, 0)
         for col in cols:
             col.styles.width = col_w
-            col.styles.margin = (0, cg, 0, 0)   # gap between columns
-            col.styles.padding = (rg, 0, 0, 0)  # small top inset; cells carry margin-bottom
+            col.styles.margin = (0, cg, 0, 0)
             for cell in col.query(AssignCell):
                 cell.styles.height = cell_h
         if not self._did_settle:
@@ -277,22 +366,22 @@ class ModelView(Vertical):
 # ─────────────────────────────────────────────────────────────────────────────
 # File browser modal
 # ─────────────────────────────────────────────────────────────────────────────
-def browser_root() -> str:
-    """The default folder the tree opens on (FILE_BROWSER_ROOT, resolved from project root)."""
-    base = Path(__file__).resolve().parent.parent
-    root = base / env.FILE_BROWSER_ROOT
-    return str(root if root.exists() else base)
-
-
 class FileBrowserModal(ModalScreen):
-    """A modal overlay (dimmed backdrop, centered over the model view) with a directory tree.
-    Only the Select/Cancel buttons dismiss it — clicks on the dimmed backdrop do nothing."""
+    """Modal overlay (dimmed backdrop, centered over the model view) with a directory tree.
+    Only the confirm / Cancel buttons dismiss it — clicks on the dimmed backdrop do nothing.
 
-    def __init__(self, root: str, title: str) -> None:
+    mode == 'input'  : name field is read-only and shows the selected file's name.
+    mode == 'output' : confirm button reads 'Save here'; name field is editable and prefilled
+                       with the default output file name (user may rename)."""
+
+    def __init__(self, root: str, title: str, mode: str, default_name: str = "") -> None:
         super().__init__()
         self._root = root
         self._title = title
+        self._mode = mode
+        self._default_name = default_name
         self._chosen: str | None = None
+        self._chosen_dir: str = root
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="fb-scrim"):
@@ -303,8 +392,15 @@ class FileBrowserModal(ModalScreen):
                         yield Input(placeholder=env.FB_PATH_PLACEHOLDER, id="fb-path")
                         yield Button("OK", id="fb-ok")
                     yield DirectoryTree(self._root, id="fb-tree")
+                    yield Input(
+                        id="fb-name",
+                        placeholder=env.FB_NAME_PLACEHOLDER,
+                        value=(self._default_name if self._mode == "output" else ""),
+                        disabled=(self._mode == "input"),
+                    )
                     with Horizontal(id="fb-actions"):
-                        yield Button("Select", id="fb-select")
+                        confirm = env.FB_SAVE_LABEL if self._mode == "output" else env.FB_SELECT_LABEL
+                        yield Button(confirm, id="fb-select")
                         yield Button("Cancel", id="fb-cancel")
 
     def on_mount(self) -> None:
@@ -313,13 +409,22 @@ class FileBrowserModal(ModalScreen):
 
     def on_directory_tree_file_selected(self, event: DirectoryTree.FileSelected) -> None:
         self._chosen = str(event.path)
+        self._chosen_dir = str(Path(event.path).parent)
+        if self._mode == "input":
+            self.query_one("#fb-name", Input).value = Path(event.path).name
 
     def on_directory_tree_directory_selected(self, event: DirectoryTree.DirectorySelected) -> None:
-        self._chosen = str(event.path)
+        self._chosen_dir = str(event.path)
+        if self._mode == "input":
+            self._chosen = str(event.path)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "fb-select":
-            self.dismiss(self._chosen)
+            if self._mode == "output":
+                name = self.query_one("#fb-name", Input).value.strip() or self._default_name
+                self.dismiss(str(Path(self._chosen_dir) / name) if name else None)
+            else:
+                self.dismiss(self._chosen)
         elif event.button.id == "fb-cancel":
             self.dismiss(None)
         # "fb-ok" is a visual placeholder for now — no action.
@@ -371,7 +476,6 @@ class ApplaiGUI(App):
         side = env.CELL_GAP
         cell_h = (h - (n + 1) * env.CELL_GAP) // n
         cell_h = max(env.CELL_MIN_HEIGHT, min(cell_h, env.CELL_MAX_HEIGHT))
-        # n+1 gaps (top edge, n-1 between, bottom edge); spread all slack evenly across them.
         gaps = distribute_gaps(max(h - n * cell_h, 0), n + 1)
         sidebar.styles.padding = (gaps[0], side, gaps[-1], side)
         cells = list(self.query(TaskCell))
@@ -387,14 +491,38 @@ class ApplaiGUI(App):
 
     def on_assign_cell_open_file_browser(self, message: AssignCell.OpenFileBrowser) -> None:
         cell = message.cell
-        title = f"{cell.col_key.upper()} · {cell.field_key.upper()} FILE"
+        mode = cell.field_key  # "input" or "output"
+        title = f"{col_label(cell.col_key)} — {mode.capitalize()} file"
+        default_name = ""
+        if mode == "output":
+            defaults = env.ASSIGN_DEFAULTS.get(cell.col_key)
+            default_name = defaults["output"] if defaults else ""
 
         def closed(result: str | None) -> None:
             if result:
                 cell.update(Path(result).name)
                 cell.add_class("chosen")
+                cell._path = result
 
-        self.push_screen(FileBrowserModal(browser_root(), title), closed)
+        self.push_screen(FileBrowserModal(browser_root(), title, mode, default_name), closed)
+
+    def on_dbutton_pressed(self, message: DButton.Pressed) -> None:
+        defaults = env.ASSIGN_DEFAULTS.get(message.key)
+        if not defaults:
+            return
+        scan = default_scan_dir()
+        self._set_field(message.key, "model", defaults["model"], None)
+        self._set_field(message.key, "input", defaults["input"], str(scan / defaults["input"]))
+        self._set_field(message.key, "output", defaults["output"], str(scan / defaults["output"]))
+
+    def _set_field(self, col: str, field: str, text: str, path: str | None) -> None:
+        try:
+            cell = self.query_one(f"#acell-{col}-{field}", AssignCell)
+        except Exception:
+            return
+        cell.update(text)
+        cell.add_class("chosen")
+        cell._path = path
 
     def watch_selected(self, _old: int, _new: int) -> None:
         self._refresh()
