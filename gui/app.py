@@ -17,6 +17,9 @@ from datetime import datetime
 import json
 from pathlib import Path
 
+from rich import box
+from rich.table import Table as RichTable
+
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, Container, VerticalScroll
 from textual.message import Message
@@ -178,8 +181,8 @@ def build_css() -> str:
     #fb-select {{ min-width: 14; margin: 0 1; background: {env.FB_SELECT_BG}; color: {env.FB_SELECT_TEXT}; }}
     #fb-cancel {{ min-width: 14; margin: 0 1; background: {env.FB_CANCEL_BG}; color: {env.FB_CANCEL_TEXT}; }}
 
-    /* ── Pass A view (scrolling stack of bordered sections) ─────────────── */
-    PassAView {{
+    /* ── Pass A / Pass B views (scrolling stack of bordered sections) ───── */
+    PassAView, PassBView {{
         width: 100%; height: 100%;
         padding: {env.PASSA_SECTION_GAP} {env.PASSA_OUTER_PAD_X} 0 {env.PASSA_OUTER_PAD_X};
         scrollbar-size-vertical: 1;
@@ -198,35 +201,35 @@ def build_css() -> str:
         border-title-align: center;
     }}
 
-    #pa-config-row {{ width: 100%; height: auto; }}
+    #pa-config-row, #pb-config-row {{ width: 100%; height: auto; }}
     .pa-chip {{ width: 1fr; height: auto; margin-right: 1; }}
     .pa-chip-label {{ color: {env.PASSA_CHIP_LABEL}; }}
     .pa-chip > AssignCell {{ height: 3; }}     /* editable cell — same widget as the model grid */
-    #pa-status {{ width: auto; min-width: 11; content-align: center middle; text-align: center; text-style: bold; }}
+    #pa-status, #pb-status {{ width: auto; min-width: 11; content-align: center middle; text-align: center; text-style: bold; }}
 
     .pa-head {{ width: 100%; height: 1; }}
     .pa-head-label {{ width: 1fr; color: {env.MAIN_TEXT}; }}
     .pa-head-count {{ width: auto; text-align: right; text-style: bold; }}
-    #pa-bar {{ width: 100%; height: {env.PASSA_BAR_HEIGHT}; background: {env.PASSA_BAR_TRACK}; margin: 1 0; }}
-    #pa-bar-fill {{ height: 100%; width: 0%; background: {env.PASSA_BAR_FILL}; }}
-    #pa-cards {{ width: 100%; height: auto; margin-bottom: 1; }}
+    #pa-bar, #pb-bar {{ width: 100%; height: {env.PASSA_BAR_HEIGHT}; background: {env.PASSA_BAR_TRACK}; margin: 1 0; }}
+    #pa-bar-fill, #pb-bar-fill {{ height: 100%; width: 0%; background: {env.PASSA_BAR_FILL}; }}
+    #pa-cards, #pb-cards {{ width: 100%; height: auto; margin-bottom: 1; }}
     .pa-card {{ width: 1fr; height: auto; margin-right: 1; padding: 0 1; background: {env.PASSA_CARD_BG}; }}
     .pa-card-label {{ color: {env.PASSA_CARD_LABEL}; }}
     .pa-card-value {{ text-style: bold; color: {env.PASSA_METRIC_COLOR}; }}
     .pa-card-value.pa-in {{ color: {env.PASSA_IN_COLOR}; }}
     .pa-card-value.pa-out {{ color: {env.PASSA_OUT_COLOR}; }}
     .pa-subtle {{ color: {env.PASSA_CHIP_LABEL}; }}
-    #pa-inout {{ width: 100%; height: {env.PASSA_INOUT_HEIGHT}; }}
-    #pa-inout-in {{ background: {env.PASSA_IN_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
-    #pa-inout-out {{ background: {env.PASSA_OUT_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
+    #pa-inout, #pb-inout {{ width: 100%; height: {env.PASSA_INOUT_HEIGHT}; }}
+    #pa-inout-in, #pb-inout-in {{ background: {env.PASSA_IN_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
+    #pa-inout-out, #pb-inout-out {{ background: {env.PASSA_OUT_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
 
-    #pa-run-head {{ width: 100%; height: auto; }}
-    #pa-run-btn {{ min-width: 18; margin-right: 2; background: {env.PASSA_RUN_BTN_BG}; color: {env.PASSA_RUN_BTN_TEXT}; }}
-    #pa-run-status {{ width: 1fr; content-align: left middle; color: {env.MAIN_TEXT}; }}
+    #pa-run-head, #pb-run-head {{ width: 100%; height: auto; }}
+    #pa-run-btn, #pb-run-btn {{ min-width: 18; margin-right: 2; background: {env.PASSA_RUN_BTN_BG}; color: {env.PASSA_RUN_BTN_TEXT}; }}
+    #pa-run-status, #pb-run-status {{ width: 1fr; content-align: left middle; color: {env.MAIN_TEXT}; }}
     .pa-mono {{ width: 100%; height: auto; background: {env.PASSA_RUN_MONO_BG}; color: {env.PASSA_RUN_MONO_TEXT}; padding: 0 1; margin-bottom: 1; }}
 
     .pa-table {{
-        width: 100%; height: {env.PASSA_TABLE_HEIGHT};
+        width: 100%; height: auto;   /* full table; the page scrolls */
         border: round {env.PASSA_TABLE_BORDER};
         background: {env.PASSA_TABLE_BG}; color: {env.PASSA_TABLE_TEXT};
     }}
@@ -260,6 +263,17 @@ def col_label(key: str) -> str:
         if k == key:
             return label
     return key
+
+
+def ruled_table(cols, col_colors, grid_color, header_color, title) -> RichTable:
+    """A Rich table with ruled lines so every cell border is visible."""
+    t = RichTable(box=box.SQUARE, show_lines=True, expand=True, pad_edge=False,
+                  border_style=grid_color, title=title,
+                  title_style=f"bold {header_color}",
+                  header_style=f"bold {header_color}")
+    for name, color in zip(cols, col_colors):
+        t.add_column(name, style=color, overflow="fold")
+    return t
 
 
 def latest_scan_dir() -> Path:
@@ -316,6 +330,42 @@ def load_passa_data() -> dict:
 
     return {"scan": scan.name, "to_scan": to_scan, "passed": passed,
             "rejected": rejected, "gates": gates}
+
+
+def load_passb_data() -> dict:
+    """Read the Pass B inputs/outputs (evidence coverage) from the latest scan folder."""
+    scan = latest_scan_dir()
+
+    def read(name: str) -> dict:
+        p = scan / name
+        if not p.exists():
+            return {}
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+
+    to_scan = read("filter_A_passed_jobs.json").get("jobs", [])
+    passed = read("filter_B_passed_jobs.json").get("jobs", [])
+    rejected = read("filter_B_rejected_jobs.json").get("jobs", [])
+
+    status = Counter()          # met / partial / missing across every requirement
+    covs: list[float] = []
+    for j in passed + rejected:
+        for c in j.get("coverage", []):
+            status[c.get("status", "missing")] += 1
+        cov = j.get("requiredCoverage")
+        if isinstance(cov, (int, float)):
+            covs.append(float(cov))
+
+    hist = []
+    for lo, hi in env.PASSB_HIST_BUCKETS:
+        hist.append((f"{int(lo*100)}-{min(int(hi*100),100)}%",
+                     sum(1 for c in covs if lo <= c < hi)))
+
+    return {"scan": scan.name, "to_scan": to_scan, "passed": passed, "rejected": rejected,
+            "status": status, "covs": covs, "hist": hist,
+            "avg_cov": (sum(covs) / len(covs)) if covs else None}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -482,6 +532,14 @@ class ModelView(VerticalScroll):
 # ─────────────────────────────────────────────────────────────────────────────
 # Pass A view
 # ─────────────────────────────────────────────────────────────────────────────
+def bar_markup(n: int, peak: int, color: str) -> str:
+    """A block-char bar with a dim dotted track — the 'hackerish' meter look."""
+    w = env.PASSA_GATE_BAR_WIDTH
+    filled = 0 if peak <= 0 else max(1 if n else 0, round(w * n / peak))
+    return (f"[{color}]{env.PASSA_GATE_BAR_CHAR * filled}[/]"
+            f"[{env.PASSA_GATE_TRACK_COLOR}]{env.PASSA_GATE_TRACK_CHAR * (w - filled)}[/]")
+
+
 def _pa_metric(label: str, value: str, value_cls: str, cid: str) -> Container:
     return Container(
         Static(label, classes="pa-card-label"),
@@ -535,7 +593,7 @@ class PassAView(VerticalScroll):
             yield Static(env.PASSA_RUN_IDLE_OUTPUT, id="pa-run-output", classes="pa-mono")
 
         with Container(id="pa-results", classes="passa-section"):
-            yield DataTable(id="pa-table-all", classes="pa-table")
+            yield Static("", id="pa-table-all", classes="pa-table")
 
     def on_mount(self) -> None:
         for sid, title in (("pa-config", env.PASSA_CONFIG_TITLE),
@@ -567,11 +625,7 @@ class PassAView(VerticalScroll):
             self.query_one("#pa-inout-out", Static).styles.width = max(0, rw - in_w)
 
     def _bar(self, n: int, peak: int, color: str) -> str:
-        """A block-char bar with a dim dotted track — the 'hackerish' meter look."""
-        w = env.PASSA_GATE_BAR_WIDTH
-        filled = 0 if peak <= 0 else max(1 if n else 0, round(w * n / peak))
-        return (f"[{color}]{env.PASSA_GATE_BAR_CHAR * filled}[/]"
-                f"[{env.PASSA_GATE_TRACK_COLOR}]{env.PASSA_GATE_TRACK_CHAR * (w - filled)}[/]")
+        return bar_markup(n, peak, color)
 
     def _gate_markup(self, gates: dict) -> str:
         if not gates:
@@ -617,20 +671,19 @@ class PassAView(VerticalScroll):
         self._fill_results(d)
 
     def _fill_results(self, d: dict) -> None:
-        """One table: every job, with the factors that filtered it IN or OUT."""
-        t = self.query_one("#pa-table-all", DataTable)
-        t.clear(columns=True)
-        t.zebra_stripes = True
-        t.cursor_type = "row"
-        t.add_columns(*env.PASSA_RESULTS_COLS)
-
+        """One ruled table: every job, with the factors that filtered it IN or OUT."""
         sep = env.PASSA_RESULTS_FACTOR_SEP
         tw = env.PASSA_RESULTS_TITLE_WIDTH
         by_id = {j.get("jobReqId"): j for j in d["to_scan"]}
         passed = {j.get("jobReqId"): j for j in d["passed"]}
         rejected = {j.get("jobReqId"): j for j in d["rejected"]}
-
         order = list(by_id) or list(passed) + list(rejected)
+
+        t = ruled_table(env.PASSA_RESULTS_COLS,
+                        [env.PASSA_RESULTS_ID_COLOR, env.PASSA_RESULTS_TITLE_COLOR,
+                         env.PASSA_RESULTS_IN_COLOR, env.PASSA_RESULTS_OUT_COLOR],
+                        env.PASSA_RESULTS_GRID_COLOR, env.PASSA_RESULTS_HEADER_COLOR,
+                        f"{env.PASSA_RESULTS_TABLE_TITLE} ({len(order)})")
         for jid in order:
             src = by_id.get(jid) or passed.get(jid) or rejected.get(jid) or {}
             title = (src.get("title", "") or "")[:tw]
@@ -639,18 +692,201 @@ class PassAView(VerticalScroll):
                 p = passed[jid]
                 reqs = p.get("requirements", [])
                 n_req = sum(1 for r in reqs if r.get("kind") == "required")
-                in_f.append("JD present")
-                in_f.append(f"{len(reqs)} reqs / {n_req} required")
                 flags = p.get("gateFlags", [])
-                in_f.append("gates passed" if not flags else f"gates passed ({len(flags)} unverified)")
+                in_f = ["JD present", f"{len(reqs)} reqs / {n_req} required",
+                        "gates passed" if not flags else f"gates passed ({len(flags)} unverified)"]
             if jid in rejected:
                 r = rejected[jid]
-                detail = (r.get("detail") or "").strip()
-                out_f.append(detail or r.get("rejectedBy", "rejected"))
+                out_f = [(r.get("detail") or "").strip() or r.get("rejectedBy", "rejected")]
             t.add_row(jid, title, sep.join(in_f), sep.join(out_f))
 
-        t.border_title = f"{env.PASSA_RESULTS_TABLE_TITLE} ({len(order)})"
-        t.styles.border_title_color = env.PASSA_TABLE_TITLE_SCAN
+        self.query_one("#pa-table-all", Static).update(t)
+
+
+class PassBView(VerticalScroll):
+    """Evidence-coverage view. Mirrors Pass A, but the story is coverage, not gates:
+    how much of each job's REQUIRED list the profile actually evidences."""
+
+    _pct = 0
+    _in = 0
+    _out = 0
+
+    def compose(self) -> ComposeResult:
+        with Container(id="pb-config", classes="passa-section"):
+            with Horizontal(id="pb-config-row"):
+                for fkey, flabel in env.ASSIGN_FIELD_ROWS:
+                    with Container(classes="pa-chip"):
+                        yield Static(fkey, classes="pa-chip-label")
+                        yield AssignCell(flabel, "passB", fkey, prefix="pbcell")
+                yield Static("idle", id="pb-status")
+
+        with Container(id="pb-progress", classes="passa-section"):
+            with Horizontal(classes="pa-head"):
+                yield Static("progress", classes="pa-head-label")
+                yield Static("", id="pb-progress-count", classes="pa-head-count")
+            with Container(id="pb-bar"):
+                yield Static("", id="pb-bar-fill")
+            with Horizontal(id="pb-cards"):
+                yield _pa_metric("filtered in", "0", "pa-in", "pb-card-in")
+                yield _pa_metric("filtered out", "0", "pa-out", "pb-card-out")
+                yield _pa_metric("avg coverage", "—", "", "pb-card-cov")
+                yield _pa_metric("tok/s", "—", "", "pb-card-tok")
+            yield Static("in vs out", classes="pa-subtle")
+            with Horizontal(id="pb-inout"):
+                yield Static("", id="pb-inout-in")
+                yield Static("", id="pb-inout-out")
+
+        with Container(id="pb-ledger", classes="passa-section"):
+            yield Static("", id="pb-ledger-body")
+
+        with Collapsible(title=env.PASSB_RUN_TITLE, collapsed=True, id="pb-run",
+                         classes="passa-section"):
+            with Horizontal(id="pb-run-head"):
+                yield Button(env.PASSB_RUN_BTN_LABEL, id="pb-run-btn")
+                yield Static("idle · press Run to start", id="pb-run-status")
+            yield Static("prompt sent", classes="pa-subtle")
+            yield Static(env.PASSB_RUN_IDLE_PROMPT, id="pb-run-prompt", classes="pa-mono")
+            yield Static("model output", classes="pa-subtle")
+            yield Static(env.PASSB_RUN_IDLE_OUTPUT, id="pb-run-output", classes="pa-mono")
+
+        with Container(id="pb-results", classes="passa-section"):
+            yield Static("", id="pb-table-all", classes="pa-table")
+
+    def on_mount(self) -> None:
+        for sid, title in (("pb-config", env.PASSB_CONFIG_TITLE),
+                           ("pb-progress", env.PASSB_PROGRESS_TITLE),
+                           ("pb-ledger", env.PASSB_LEDGER_TITLE),
+                           ("pb-results", env.PASSB_RESULTS_TITLE)):
+            self.query_one(f"#{sid}").border_title = title
+        self.refresh_data()
+
+    def on_resize(self, event) -> None:
+        self._draw_bars()
+
+    def _draw_bars(self) -> None:
+        try:
+            track = self.query_one("#pb-bar")
+            row = self.query_one("#pb-inout")
+        except Exception:
+            return
+        tw = track.size.width
+        if tw > 0:
+            self.query_one("#pb-bar-fill", Static).styles.width = max(0, round(tw * self._pct / 100))
+        rw = row.size.width
+        if rw > 0:
+            total = self._in + self._out
+            in_w = rw if total <= 0 else round(rw * self._in / total)
+            self.query_one("#pb-inout-in", Static).styles.width = in_w
+            self.query_one("#pb-inout-out", Static).styles.width = max(0, rw - in_w)
+
+    def _ledger_markup(self, d: dict) -> str:
+        """Two stacked charts: requirement outcomes, then the coverage distribution."""
+        st = d["status"]
+        lines = []
+        total = sum(st.values())
+        if not total:
+            lines.append(f"[{env.PASSA_GATE_TRACK_COLOR}]no coverage data yet — run Pass B[/]")
+        else:
+            peak = max(st.values()) or 1
+            lw = env.PASSB_COV_LABEL_WIDTH
+            lines.append(f"[{env.PASSA_GATE_TRACK_COLOR}]requirement outcomes ({total} across all jobs)[/]")
+            for key, color in (("met", env.PASSB_MET_COLOR),
+                               ("partial", env.PASSB_PARTIAL_COLOR),
+                               ("missing", env.PASSB_MISSING_COLOR)):
+                n = st.get(key, 0)
+                pct = round(n / total * 100)
+                lines.append(f"{key:<{lw}} {bar_markup(n, peak, color)} [{color}]{n:>3}[/] "
+                             f"[{env.PASSA_GATE_TRACK_COLOR}]{pct:>3}%[/]")
+        covs = d["covs"]
+        if covs:
+            lines.append("")
+            lines.append(f"[{env.PASSA_GATE_TRACK_COLOR}]required-coverage distribution ({len(covs)} jobs)[/]")
+            hpeak = max((n for _, n in d["hist"]), default=1) or 1
+            hw = env.PASSB_HIST_LABEL_WIDTH
+            for label, n in d["hist"]:
+                lines.append(f"{label:<{hw}} {bar_markup(n, hpeak, env.PASSB_HIST_COLOR)} "
+                             f"[{env.PASSB_HIST_COLOR}]{n:>3}[/]")
+        return "\n".join(lines)
+
+    def _cov_color(self, cov) -> str:
+        if not isinstance(cov, (int, float)):
+            return env.PASSA_GATE_TRACK_COLOR
+        if cov >= env.PASSB_COV_HIGH:
+            return env.PASSB_MET_COLOR
+        if cov >= env.PASSB_COV_MID:
+            return env.PASSB_PARTIAL_COLOR
+        return env.PASSB_MISSING_COLOR
+
+    def refresh_data(self) -> None:
+        d = load_passb_data()
+        total = len(d["to_scan"]) or (len(d["passed"]) + len(d["rejected"]))
+        in_, out = len(d["passed"]), len(d["rejected"])
+        processed = in_ + out
+        pct = int(round(processed / total * 100)) if total else 0
+        status = "done" if (processed and processed >= total) else ("running" if processed else "idle")
+
+        pill = self.query_one("#pb-status", Static)
+        pill.update(f" {status} ")
+        bg, fg = env.PASSA_STATUS[status]
+        pill.styles.background = bg
+        pill.styles.color = fg
+
+        self.query_one("#pb-progress-count", Static).update(f"{processed} / {total} · {pct}%")
+        self.query_one("#pb-card-in-val", Static).update(str(in_))
+        self.query_one("#pb-card-out-val", Static).update(str(out))
+        avg = d["avg_cov"]
+        self.query_one("#pb-card-cov-val", Static).update("—" if avg is None else f"{avg:.2f}")
+        self.query_one("#pb-inout-in", Static).update(f"in {in_}")
+        self.query_one("#pb-inout-out", Static).update(f"out {out}")
+        self._pct, self._in, self._out = pct, in_, out
+        self._draw_bars()
+        self.call_after_refresh(self._draw_bars)
+
+        self.query_one("#pb-ledger-body", Static).update(self._ledger_markup(d))
+        self._fill_results(d)
+
+    def _fill_results(self, d: dict) -> None:
+        sep = env.PASSA_RESULTS_FACTOR_SEP
+        tw = env.PASSA_RESULTS_TITLE_WIDTH
+        passed = {j.get("jobReqId"): j for j in d["passed"]}
+        rejected = {j.get("jobReqId"): j for j in d["rejected"]}
+        order = [j.get("jobReqId") for j in d["to_scan"]] or list(passed) + list(rejected)
+
+        t = ruled_table(env.PASSB_RESULTS_COLS,
+                        [env.PASSA_RESULTS_ID_COLOR, env.PASSA_RESULTS_TITLE_COLOR,
+                         env.PASSA_RESULTS_ID_COLOR,
+                         env.PASSA_RESULTS_IN_COLOR, env.PASSA_RESULTS_OUT_COLOR],
+                        env.PASSA_RESULTS_GRID_COLOR, env.PASSA_RESULTS_HEADER_COLOR,
+                        f"{env.PASSB_RESULTS_TABLE_TITLE} ({len(order)})")
+
+        by_id = {j.get("jobReqId"): j for j in d["to_scan"]}
+        for jid in order:
+            rec = passed.get(jid) or rejected.get(jid) or by_id.get(jid) or {}
+            title = (rec.get("title", "") or "")[:tw]
+            cov = rec.get("requiredCoverage")
+            cov_txt = "—" if not isinstance(cov, (int, float)) else f"{cov:.2f}"
+            cov_cell = f"[{self._cov_color(cov)}]{cov_txt}[/]"
+
+            cover = rec.get("coverage", [])
+            met = [c["requirement"] for c in cover if c.get("status") == "met"]
+            part = [c["requirement"] for c in cover if c.get("status") == "partial"]
+            miss = [c["requirement"] for c in cover if c.get("status") == "missing"]
+
+            in_f, out_f = [], []
+            if jid in passed:
+                if met:
+                    in_f.append(f"met: {sep.join(met[:3])}")
+                if part:
+                    in_f.append(f"partial: {sep.join(part[:2])}")
+                if not in_f:
+                    in_f.append("passed coverage threshold")
+            if jid in rejected:
+                out_f.append((rec.get("detail") or "").strip() or "below coverage threshold")
+            if miss:
+                (out_f if jid in rejected else out_f).append(f"missing: {sep.join(miss[:3])}")
+            t.add_row(jid, title, cov_cell, sep.join(in_f), sep.join(out_f))
+
+        self.query_one("#pb-table-all", Static).update(t)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -745,6 +981,7 @@ class ApplaiGUI(App):
                     yield Static("", id="view-generic")
                     yield ModelView(id="view-model")
                     yield PassAView(id="view-passa")
+                    yield PassBView(id="view-passb")
 
     def on_mount(self) -> None:
         self._refresh()
@@ -797,9 +1034,10 @@ class ApplaiGUI(App):
         self.push_screen(FileBrowserModal(browser_root(), title, mode, default_name), closed)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "pa-run-btn":
-            self.notify("Pass A run wiring comes next — live progress will stream here.",
-                        title="Run Pass A", timeout=4)
+        if event.button.id in ("pa-run-btn", "pb-run-btn"):
+            which = "Pass A" if event.button.id.startswith("pa") else "Pass B"
+            self.notify(f"{which} run wiring comes next — live progress will stream here.",
+                        title=f"Run {which}", timeout=4)
 
     def on_dbutton_pressed(self, message: DButton.Pressed) -> None:
         defaults = env.ASSIGN_DEFAULTS.get(message.key)
@@ -835,6 +1073,9 @@ class ApplaiGUI(App):
         elif key == "passA":
             switcher.current = "view-passa"
             self.call_after_refresh(self.query_one(PassAView).refresh_data)
+        elif key == "passB":
+            switcher.current = "view-passb"
+            self.call_after_refresh(self.query_one(PassBView).refresh_data)
         else:
             switcher.current = "view-generic"
             self.query_one("#view-generic", Static).update(env.placeholder(key, label))

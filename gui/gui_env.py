@@ -312,7 +312,42 @@ PASSA_TABLE_TITLE_IN = GREEN
 PASSA_TABLE_TITLE_OUT = RED
 PASSA_TABLE_TITLE_SCAN = BASE01
 # Single results table: ReqId · Title · In (why it passed) · Out (why it was dropped)
+# Rendered as a Rich table with ruled lines so every cell border is visible.
 PASSA_RESULTS_COLS = ["ReqId", "Title", "In", "Out"]
 PASSA_RESULTS_TABLE_TITLE = "all jobs"
 PASSA_RESULTS_TITLE_WIDTH = 26          # truncate long job titles to keep columns readable
 PASSA_RESULTS_FACTOR_SEP = ", "
+PASSA_RESULTS_GRID_COLOR = BASE00       # the cell-border grid lines
+PASSA_RESULTS_HEADER_COLOR = BLUE
+PASSA_RESULTS_ID_COLOR = BASE01
+PASSA_RESULTS_TITLE_COLOR = BASE01
+PASSA_RESULTS_IN_COLOR = GREEN          # solarized green — filtered IN
+PASSA_RESULTS_OUT_COLOR = RED           # solarized red   — filtered OUT
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# PASS B VIEW  (evidence coverage — mirrors the Pass A layout)
+# ═════════════════════════════════════════════════════════════════════════════
+PASSB_CONFIG_TITLE = "CONFIG"
+PASSB_PROGRESS_TITLE = "PROGRESS"
+PASSB_LEDGER_TITLE = "COVERAGE LEDGER"
+PASSB_RUN_TITLE = "Run Pass B — live detail"
+PASSB_RESULTS_TITLE = "RESULTS"
+PASSB_RUN_BTN_LABEL = "▶  Run Pass B"
+PASSB_RUN_IDLE_PROMPT = "(the coverage prompt sent to the model streams here while Pass B runs)"
+PASSB_RUN_IDLE_OUTPUT = "(per-requirement met/partial/missing + evidence stream here)"
+
+# Coverage status colors (met / partial / missing)
+PASSB_MET_COLOR = GREEN
+PASSB_PARTIAL_COLOR = YELLOW
+PASSB_MISSING_COLOR = RED
+PASSB_COV_LABEL_WIDTH = 10
+PASSB_HIST_LABEL_WIDTH = 10
+PASSB_HIST_BUCKETS = [(0.0, 0.2), (0.2, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.01)]
+PASSB_HIST_COLOR = CYAN
+
+# Results table
+PASSB_RESULTS_COLS = ["ReqId", "Title", "Cov", "In", "Out"]
+PASSB_RESULTS_TABLE_TITLE = "all jobs"
+PASSB_COV_HIGH = 0.6                    # coverage >= this renders green
+PASSB_COV_MID = 0.35                    # >= this renders yellow, below renders red
