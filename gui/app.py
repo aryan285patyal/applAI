@@ -1,10 +1,12 @@
 """applAI terminal GUI (Textual).
 
-A mouse- and keyboard-driven TUI: a VS-Code-explorer-style task selector on the left
-(1/8 width, full height, 8 bordered cells) and a view pane on the right (7/8 width) that,
-for now, shows a placeholder proving task switching works.
+Left: a VS-Code-explorer-style task selector (1/8 width, full height, 8 equal bordered cells,
+arrow-key + mouse selection). Right (7/8): a per-task view. The "Model" task shows a full
+three-section view; the other tasks show a placeholder for now.
 
 Everything about sizing and color comes from gui_env.py — this file only wires it together.
+Sizes are proportional (fr fractions) and, where cells must be identical, equalized to whole
+rows/cols at runtime and recomputed on resize.
 
 Run:  uv run python gui/app.py      (or:  python gui/app.py)
 Keys: ↑/↓ move selection · click a cell to select it · q quits.
@@ -14,12 +16,17 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, Container
 from textual.message import Message
 from textual.reactive import reactive
-from textual.widgets import Static
+from textual.widgets import Static, ContentSwitcher
 
 try:                       # works whether run as `python gui/app.py` or `python -m gui.app`
     import gui_env as env
 except ModuleNotFoundError:
     from gui import gui_env as env
+
+
+def equal_slots(total: int, n: int, gap: int, minimum: int) -> int:
+    """Size of one of `n` identical slots that share `total`, separated/edged by `gap`."""
+    return max((total - gap * (n + 1)) // n, minimum)
 
 
 def build_css() -> str:
@@ -30,13 +37,13 @@ def build_css() -> str:
         layout: horizontal;
     }}
 
+    /* ── left task selector ─────────────────────────────────────────────── */
     #sidebar {{
         width: {env.SIDEBAR_FR}fr;
         height: 100%;
         background: {env.SIDEBAR_BG};
         border-right: {env.SIDEBAR_BORDER_STYLE} {env.SIDEBAR_BORDER};
     }}
-
     TaskCell {{
         width: 100%;
         margin-bottom: {env.CELL_GAP};
@@ -47,24 +54,12 @@ def build_css() -> str:
         background: {env.CELL_BG};
         border: {env.CELL_BORDER_STYLE} {env.CELL_BORDER};
     }}
-    TaskCell:hover {{
-        text-style: bold;
-    }}
-    TaskCell.-selected {{
-        color: {env.SELECTED_TEXT};
-        background: {env.SELECTED_BG};
-        text-style: bold;
-    }}
-    TaskCell.runall {{
-        color: {env.RUNALL_TEXT};
-        background: {env.RUNALL_BG};
-        text-style: bold;
-    }}
-    TaskCell.runall.-selected {{
-        color: {env.RUNALL_SEL_TEXT};
-        background: {env.RUNALL_SEL_BG};
-    }}
+    TaskCell:hover {{ text-style: bold; }}
+    TaskCell.-selected {{ color: {env.SELECTED_TEXT}; background: {env.SELECTED_BG}; text-style: bold; }}
+    TaskCell.runall {{ color: {env.RUNALL_TEXT}; background: {env.RUNALL_BG}; text-style: bold; }}
+    TaskCell.runall.-selected {{ color: {env.RUNALL_SEL_TEXT}; background: {env.RUNALL_SEL_BG}; }}
 
+    /* ── right pane ─────────────────────────────────────────────────────── */
     #main {{
         width: {env.MAIN_FR}fr;
         height: 100%;
@@ -73,16 +68,51 @@ def build_css() -> str:
         border: {env.MAIN_BORDER_STYLE} {env.MAIN_BORDER};
         padding: {env.MAIN_PAD_Y} {env.MAIN_PAD_X};
     }}
-    #main-view {{
-        width: 100%;
-        height: 100%;
-        content-align: center middle;
-        text-align: center;
+    #main-switcher {{ width: 100%; height: 100%; }}
+    #view-generic {{
+        width: 100%; height: 100%;
+        content-align: center middle; text-align: center;
         color: {env.MAIN_TEXT};
     }}
+
+    /* ── model view: three bordered sections dividing the pane ──────────── */
+    ModelView {{ width: 100%; height: 100%; }}
+    .model-section {{
+        width: 100%;
+        margin-bottom: {env.MODEL_SECTION_GAP};
+        background: {env.MODEL_SECTION_BG};
+        border: {env.MODEL_SECTION_BORDER_STYLE} {env.MODEL_SECTION_BORDER};
+        border-title-color: {env.MODEL_TITLE_COLOR};
+        border-title-align: center;
+    }}
+    #model-sec1 {{ height: {env.MODEL_SEC1_FR}fr; }}
+    #model-sec2 {{ height: {env.MODEL_SEC2_FR}fr; }}
+    #model-sec3 {{ height: {env.MODEL_SEC3_FR}fr; }}
+    .section-placeholder {{
+        width: 100%; height: 100%;
+        content-align: center middle; text-align: center;
+        color: {env.MODEL_PLACEHOLDER_TEXT};
+    }}
+
+    /* ── section 3: 4 separate column "tables", each 4 equal cells ──────── */
+    #assign-row {{ width: 100%; height: 100%; }}
+    AssignColumn {{ height: 100%; }}          /* width set at runtime for identical columns */
+    AssignCell {{
+        width: 100%;                          /* height set at runtime for identical cells   */
+        margin-bottom: {env.ASSIGN_GAP};
+        padding: {env.ASSIGN_PAD};
+        content-align: center middle;
+        text-align: center;
+        border: {env.ASSIGN_BORDER_STYLE} {env.ASSIGN_CELL_BORDER};
+    }}
+    AssignCell.header {{ background: {env.ASSIGN_HEADER_BG}; color: {env.ASSIGN_HEADER_TEXT}; text-style: bold; }}
+    AssignCell.field  {{ background: {env.ASSIGN_FIELD_BG};  color: {env.ASSIGN_FIELD_TEXT}; }}
     """
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Left selector
+# ─────────────────────────────────────────────────────────────────────────────
 class TaskCell(Static):
     """One clickable cell in the task selector."""
 
@@ -102,6 +132,74 @@ class TaskCell(Static):
         self.post_message(self.Selected(self.index))
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Model view (right pane): three sections; section 3 = per-pass assignment grid
+# ─────────────────────────────────────────────────────────────────────────────
+class AssignCell(Static):
+    def __init__(self, text: str, role: str) -> None:
+        super().__init__(text)
+        self.add_class(role)  # "header" or "field"
+
+
+class AssignColumn(Vertical):
+    def __init__(self, key: str, label: str) -> None:
+        super().__init__(id=f"col-{key}")
+        self.key_ = key
+        self.label_ = label
+
+    def compose(self) -> ComposeResult:
+        yield AssignCell(self.label_, "header")
+        for _rkey, rlabel in env.ASSIGN_FIELD_ROWS:
+            yield AssignCell(rlabel, "field")
+
+
+class ModelView(Vertical):
+    def compose(self) -> ComposeResult:
+        with Container(id="model-sec1", classes="model-section"):
+            yield Static(env.MODEL_SEC1_PLACEHOLDER, classes="section-placeholder")
+        with Container(id="model-sec2", classes="model-section"):
+            yield Static(env.MODEL_SEC2_PLACEHOLDER, classes="section-placeholder")
+        with Container(id="model-sec3", classes="model-section"):
+            with Horizontal(id="assign-row"):
+                for key, label in env.ASSIGN_COLS:
+                    yield AssignColumn(key, label)
+
+    def on_mount(self) -> None:
+        self.query_one("#model-sec1").border_title = env.MODEL_SEC1_TITLE
+        self.query_one("#model-sec2").border_title = env.MODEL_SEC2_TITLE
+        self.query_one("#model-sec3").border_title = env.MODEL_SEC3_TITLE
+        self.call_after_refresh(self.relayout_grid)
+
+    def on_resize(self, event) -> None:
+        self.relayout_grid()
+
+    def relayout_grid(self) -> None:
+        """Force identical column widths and identical cell heights (whole rows/cols),
+        with uniform gaps — the same discipline as the left selector, in 2-D."""
+        try:
+            row = self.query_one("#assign-row")
+        except Exception:
+            return
+        cols = list(self.query(AssignColumn))
+        if not cols or row.size.width <= 0 or row.size.height <= 0:
+            return
+        g = env.ASSIGN_GAP
+        nc = len(cols)
+        nr = 1 + len(env.ASSIGN_FIELD_ROWS)  # header + field rows
+        col_w = equal_slots(row.size.width, nc, g, env.ASSIGN_COL_MIN_W)
+        cell_h = equal_slots(row.size.height, nr, g, env.ASSIGN_CELL_MIN_H)
+        row.styles.padding = (0, 0, 0, g)  # left edge gap; columns carry margin-right
+        for col in cols:
+            col.styles.width = col_w
+            col.styles.margin = (0, g, 0, 0)
+            col.styles.padding = (g, 0, 0, 0)  # top edge gap; cells carry margin-bottom
+            for cell in col.query(AssignCell):
+                cell.styles.height = cell_h
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# App
+# ─────────────────────────────────────────────────────────────────────────────
 class ApplaiGUI(App):
     CSS = build_css()
     BINDINGS = [
@@ -119,18 +217,19 @@ class ApplaiGUI(App):
                 for i, (key, label) in enumerate(env.CELLS):
                     yield TaskCell(key, label, i, is_runall=(key == env.RUNALL_KEY))
             with Container(id="main"):
-                yield Static("", id="main-view")
+                with ContentSwitcher(initial="view-model", id="main-switcher"):
+                    yield Static("", id="view-generic")
+                    yield ModelView(id="view-model")
 
     def on_mount(self) -> None:
         self._refresh()
-        self.call_after_refresh(self._relayout)
+        self.call_after_refresh(self._relayout_sidebar)
 
     def on_resize(self, event) -> None:
-        self._relayout()
+        self._relayout_sidebar()
 
-    def _relayout(self) -> None:
-        """Force all 8 cells to one identical integer height and center the stack, so the
-        sidebar height is divided equally no matter the window size."""
+    def _relayout_sidebar(self) -> None:
+        """Force all 8 selector cells to one identical integer height; center the stack."""
         try:
             sidebar = self.query_one("#sidebar")
         except Exception:
@@ -138,7 +237,7 @@ class ApplaiGUI(App):
         n = len(env.CELLS)
         g = env.CELL_GAP
         h = sidebar.size.height
-        cell_h = max((h - (n + 1) * g) // n, env.CELL_MIN_HEIGHT)
+        cell_h = equal_slots(h, n, g, env.CELL_MIN_HEIGHT)
         leftover = max(h - (n * cell_h + n * g), 0)
         top = max(leftover // 2, g)
         sidebar.styles.padding = (top, g, 0, g)
@@ -158,7 +257,13 @@ class ApplaiGUI(App):
         for cell in self.query(TaskCell):
             cell.set_class(cell.index == self.selected, "-selected")
         key, label = env.CELLS[self.selected]
-        self.query_one("#main-view", Static).update(env.placeholder(key, label))
+        switcher = self.query_one("#main-switcher", ContentSwitcher)
+        if key == "model":
+            switcher.current = "view-model"
+            self.call_after_refresh(self.query_one(ModelView).relayout_grid)
+        else:
+            switcher.current = "view-generic"
+            self.query_one("#view-generic", Static).update(env.placeholder(key, label))
 
 
 if __name__ == "__main__":

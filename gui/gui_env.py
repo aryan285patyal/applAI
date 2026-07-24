@@ -118,3 +118,51 @@ def placeholder(key: str, label: str) -> str:
         f"{body}\n\n"
         f"[dim]Task switching works — you are now on the “{label}” view.[/dim]"
     )
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# MODEL VIEW  (fills the right pane when the "Model" task is selected)
+# ═════════════════════════════════════════════════════════════════════════════
+# Three stacked sections, each a bordered box (the borders divide them). Heights use `fr`
+# weights so they scale with the window. Set all three to 1 for exact thirds — but note the
+# bordered 4x4 grid in section 3 needs a tall terminal at exact thirds, so section 3 is given
+# more room by default (sections 1 & 2 are placeholders for now). Tweak freely.
+MODEL_SEC1_FR = 1                       # MONITORING height weight
+MODEL_SEC2_FR = 1                       # GPU · RUNTIME height weight
+MODEL_SEC3_FR = 2                       # PER-PASS ASSIGNMENT height weight
+MODEL_SECTION_GAP = 1                   # gap between the 3 sections
+MODEL_SECTION_BORDER_STYLE = "heavy"
+MODEL_SECTION_BORDER = BASE00
+MODEL_SECTION_BG = BASE3
+MODEL_TITLE_COLOR = BLUE                # section border-title color
+MODEL_PLACEHOLDER_TEXT = MAIN_TEXT      # color of the S1/S2 placeholder text
+
+MODEL_SEC1_TITLE = "MONITORING"
+MODEL_SEC2_TITLE = "GPU · RUNTIME"
+MODEL_SEC3_TITLE = "PER-PASS ASSIGNMENT"
+MODEL_SEC1_PLACEHOLDER = "Section 1 — live resource monitor  ·  coming soon"
+MODEL_SEC2_PLACEHOLDER = "Section 2 — GPU & runtime controls  ·  coming soon"
+
+# ── Section 3: 4 columns (each a separate "table") × 4 cells, equal sizes + uniform gaps,
+#    sized exactly like the selector menu (identical widths/heights, computed at runtime). ──
+ASSIGN_COLS = [                         # (key, header/step label)
+    ("passA", "PASS A"),
+    ("passB", "PASS B"),
+    ("score", "SCORE"),
+    ("ph", "—"),
+]
+ASSIGN_FIELD_ROWS = [                   # the 3 cells under each column's header (placeholders)
+    ("model", "Model  ▾"),
+    ("input", "Input file  …"),
+    ("output", "Output file  …"),
+]
+ASSIGN_GAP = 1                          # gap between cells (rows) AND between columns
+ASSIGN_PAD = 0                          # inner padding of each cell (0 = fill hugs the border)
+ASSIGN_CELL_MIN_H = 3                   # a heavy border needs >= 3 rows to show text
+ASSIGN_COL_MIN_W = 8
+ASSIGN_BORDER_STYLE = "heavy"
+ASSIGN_CELL_BORDER = BASE00
+ASSIGN_HEADER_BG = BASE01               # the step-name header cell (row 1)
+ASSIGN_HEADER_TEXT = BASE3
+ASSIGN_FIELD_BG = BASE2                 # the model / input / output cells
+ASSIGN_FIELD_TEXT = BASE01
