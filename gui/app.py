@@ -92,10 +92,15 @@ def build_css() -> str:
         color: {env.MAIN_TEXT};
     }}
 
-    /* ── model view: three bordered sections dividing the pane ──────────── */
+    /* ── model view: whole page scrolls; 3 evenly-divided bordered sections ── */
     ModelView {{
         width: 100%; height: 100%;
         padding: {env.MODEL_SECTION_GAP} {env.MODEL_OUTER_PAD_X} 0 {env.MODEL_OUTER_PAD_X};
+        scrollbar-size-vertical: 1;
+        scrollbar-background: {env.MODEL_SECTION_BG};
+        scrollbar-color: {env.MODEL_SECTION_BORDER};
+        scrollbar-color-hover: {env.MODEL_TITLE_COLOR};
+        scrollbar-color-active: {env.MODEL_TITLE_COLOR};
     }}
     .model-section {{
         width: 100%;
@@ -104,30 +109,17 @@ def build_css() -> str:
         border: {env.MODEL_SECTION_BORDER_STYLE} {env.MODEL_SECTION_BORDER};
         border-title-color: {env.MODEL_TITLE_COLOR};
         border-title-align: center;
-    }}
-    #model-sec1 {{ height: {env.MODEL_SEC1_FR}fr; }}
-    #model-sec2 {{ height: {env.MODEL_SEC2_FR}fr; }}
-    #model-sec3 {{ height: {env.MODEL_SEC3_FR}fr; }}
+    }}                                             /* section heights set evenly at runtime */
     .section-placeholder {{
         width: 100%; height: 100%;
         content-align: center middle; text-align: center;
         color: {env.MODEL_PLACEHOLDER_TEXT};
     }}
 
-    /* ── section 3: locked header row + scrolling field grid ────────────── */
+    /* ── section 3: locked header row + field grid (no inner scroll) ─────── */
     #assign-header {{ width: 100%; height: auto; }}
-    #assign-scroll {{
-        width: 100%; height: 1fr;
-        overflow-x: hidden;
-        scrollbar-size-vertical: 1;
-        scrollbar-background: {env.MODEL_SECTION_BG};
-        scrollbar-background-hover: {env.MODEL_SECTION_BG};
-        scrollbar-color: {env.MODEL_SECTION_BORDER};
-        scrollbar-color-hover: {env.MODEL_TITLE_COLOR};
-        scrollbar-color-active: {env.MODEL_TITLE_COLOR};
-    }}
-    #assign-row {{ width: 100%; height: auto; }}
-    AssignColumn {{ height: auto; }}               /* width set at runtime for identical columns */
+    #assign-row {{ width: 100%; height: 1fr; }}
+    AssignColumn {{ height: 100%; }}               /* width set at runtime for identical columns */
     AssignCell {{
         width: 100%;                               /* height set at runtime for identical cells  */
         margin-bottom: {env.ASSIGN_ROW_GAP};
@@ -412,7 +404,7 @@ class AssignColumn(Vertical):
             yield AssignCell(rlabel, self.key_, rkey)
 
 
-class ModelView(Vertical):
+class ModelView(VerticalScroll):
     _did_settle = False
 
     def compose(self) -> ComposeResult:
@@ -424,45 +416,52 @@ class ModelView(Vertical):
             with Horizontal(id="assign-header"):
                 for key, label in env.ASSIGN_COLS:
                     yield HeaderCell(key, label)
-            with VerticalScroll(id="assign-scroll"):
-                with Horizontal(id="assign-row"):
-                    for key, label in env.ASSIGN_COLS:
-                        yield AssignColumn(key, label)
+            with Horizontal(id="assign-row"):
+                for key, label in env.ASSIGN_COLS:
+                    yield AssignColumn(key, label)
 
     def on_mount(self) -> None:
         self.query_one("#model-sec1").border_title = env.MODEL_SEC1_TITLE
         self.query_one("#model-sec2").border_title = env.MODEL_SEC2_TITLE
         self.query_one("#model-sec3").border_title = env.MODEL_SEC3_TITLE
         self._did_settle = False
-        self.call_after_refresh(self.relayout_grid)
+        self.call_after_refresh(self.relayout)
 
     def on_resize(self, event) -> None:
         self._did_settle = False
+        self.relayout()
+
+    def relayout(self) -> None:
+        self._relayout_sections()
         self.relayout_grid()
 
+    def _relayout_sections(self) -> None:
+        """Divide the pane evenly among the 3 sections. Each is at least MODEL_SECTION_MIN_H;
+        when 3 equal sections don't fit, the whole ModelView scrolls."""
+        vp = self.content_size.height
+        if vp <= 0:
+            return
+        gap = env.MODEL_SECTION_GAP
+        per = max((vp - gap * 4) // 3, env.MODEL_SECTION_MIN_H)  # top pad + 3 margins = 4 gaps
+        for sid in ("#model-sec1", "#model-sec2", "#model-sec3"):
+            self.query_one(sid).styles.height = per
+
     def relayout_grid(self) -> None:
-        """Identical column widths + cell heights. The header row is locked above a scrolling
-        field grid; cell height fills section 3 when there's room and clamps to the minimum
-        (scrolling the fields) when the window is short. The header is right-padded to match
-        the scroll's scrollbar gutter so headers stay aligned with the columns."""
+        """Identical column widths + cell heights, header row aligned with the columns."""
         try:
             sec = self.query_one("#model-sec3")
             header = self.query_one("#assign-header")
-            scroll = self.query_one("#assign-scroll")
             row = self.query_one("#assign-row")
         except Exception:
             return
         cols = list(self.query(AssignColumn))
         hcells = list(self.query(HeaderCell))
-        if not cols or scroll.content_size.width <= 0 or sec.content_size.height <= 0:
+        if not cols or header.size.width <= 0 or sec.content_size.height <= 0:
             return
         cg, rg = env.ASSIGN_COL_GAP, env.ASSIGN_ROW_GAP
         nc = len(cols)
         nr = 1 + len(env.ASSIGN_FIELD_ROWS)  # header + field rows
-        # Base column width on the TIGHTER of the header row / scroll viewport widths so the
-        # header cells fit exactly and stay aligned with the columns whether or not the field
-        # grid is showing a scrollbar (the wider one just keeps a hair of trailing space).
-        avail = min(header.size.width, scroll.content_size.width)
+        avail = min(header.size.width, row.size.width)
         col_w = equal_slots(avail, nc, cg, env.ASSIGN_COL_MIN_W)
         cell_h = equal_slots(sec.content_size.height, nr, rg, env.ASSIGN_CELL_MIN_H)
         header.styles.padding = (0, 0, 0, cg)
@@ -830,7 +829,7 @@ class ApplaiGUI(App):
             switcher.current = "view-model"
             mv = self.query_one(ModelView)
             mv._did_settle = False
-            self.call_after_refresh(mv.relayout_grid)
+            self.call_after_refresh(mv.relayout)
         elif key == "passA":
             switcher.current = "view-passa"
             self.call_after_refresh(self.query_one(PassAView).refresh_data)

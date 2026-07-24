@@ -125,12 +125,11 @@ def placeholder(key: str, label: str) -> str:
 # ═════════════════════════════════════════════════════════════════════════════
 # MODEL VIEW  (fills the right pane when the "Model" task is selected)
 # ═════════════════════════════════════════════════════════════════════════════
-# Three stacked sections, each a bordered box (the borders divide them). Heights use `fr`
-# weights so they scale with the window; 1:1:1 = equal thirds. Section 3 scrolls vertically
-# when its assignment grid doesn't fit, so equal thirds always works.
-MODEL_SEC1_FR = 1                       # MONITORING height weight
-MODEL_SEC2_FR = 1                       # GPU · RUNTIME height weight
-MODEL_SEC3_FR = 1                       # PER-PASS ASSIGNMENT height weight
+# The whole model view scrolls (like the Pass A view). The 3 sections are divided EVENLY —
+# each gets the same height, at least MODEL_SECTION_MIN_H (enough for section 3's grid) and
+# growing to fill 1/3 of the pane when there is room. If 3 equal sections don't fit, the page
+# scrolls. There is no separate section-3 scroll anymore.
+MODEL_SECTION_MIN_H = 14
 # Padding is applied uniformly: MODEL_SECTION_GAP is the vertical gap BETWEEN sections AND
 # between the outer sections and the pane border (so top / between / bottom gaps all match);
 # MODEL_OUTER_PAD_X is the left/right inset to the pane border. These only move padding — the
