@@ -12,11 +12,14 @@ Run:  uv run python gui/app.py      (or:  python gui/app.py)
 Keys: ↑/↓ move selection · click a cell to select it · q quits.
 """
 
+from pathlib import Path
+
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, Container, VerticalScroll
 from textual.message import Message
 from textual.reactive import reactive
-from textual.widgets import Static, ContentSwitcher
+from textual.screen import ModalScreen
+from textual.widgets import Static, ContentSwitcher, DirectoryTree, Input, Button
 
 try:                       # works whether run as `python gui/app.py` or `python -m gui.app`
     import gui_env as env
@@ -129,6 +132,35 @@ def build_css() -> str:
     }}
     AssignCell.header {{ background: {env.ASSIGN_HEADER_BG}; color: {env.ASSIGN_HEADER_TEXT}; text-style: bold; }}
     AssignCell.field  {{ background: {env.ASSIGN_FIELD_BG};  color: {env.ASSIGN_FIELD_TEXT}; }}
+    AssignCell.field.chosen {{ color: {env.ASSIGN_CHOSEN_TEXT}; text-style: bold; }}
+
+    /* ── file-browser modal: dim scrim + a box centered over the model view ── */
+    FileBrowserModal {{ background: {env.FB_SCRIM_COLOR} {env.FB_SCRIM_OPACITY}; }}
+    #fb-scrim {{ width: 100%; height: 100%; }}
+    #fb-left-spacer {{ width: {env.SIDEBAR_FR}fr; height: 100%; }}
+    #fb-center {{ width: {env.MAIN_FR}fr; height: 100%; align: center middle; }}
+    #fb-dialog {{
+        width: {env.FB_WIDTH_PCT}%;
+        height: {env.FB_HEIGHT_PCT}%;
+        background: {env.FB_DIALOG_BG};
+        border: {env.FB_BORDER_STYLE} {env.FB_BORDER};
+        border-title-color: {env.FB_TITLE_COLOR};
+        border-title-align: center;
+        padding: {env.FB_PAD};
+    }}
+    #fb-pathbar {{ height: auto; width: 100%; }}
+    #fb-path {{ width: 1fr; background: {env.FB_INPUT_BG}; color: {env.FB_INPUT_TEXT}; }}
+    #fb-ok {{ width: auto; min-width: 8; margin-left: 1; background: {env.FB_OK_BG}; color: {env.FB_OK_TEXT}; }}
+    #fb-tree {{
+        height: 1fr; width: 100%;
+        margin: 1 0;
+        background: {env.FB_TREE_BG};
+        color: {env.FB_TREE_TEXT};
+        border: {env.FB_TREE_BORDER_STYLE} {env.FB_TREE_BORDER};
+    }}
+    #fb-actions {{ height: auto; width: 100%; align-horizontal: right; }}
+    #fb-select {{ min-width: 12; margin-left: 1; background: {env.FB_SELECT_BG}; color: {env.FB_SELECT_TEXT}; }}
+    #fb-cancel {{ min-width: 12; margin-left: 1; background: {env.FB_CANCEL_BG}; color: {env.FB_CANCEL_TEXT}; }}
     """
 
 
@@ -158,9 +190,22 @@ class TaskCell(Static):
 # Model view (right pane): three sections; section 3 = per-pass assignment grid
 # ─────────────────────────────────────────────────────────────────────────────
 class AssignCell(Static):
-    def __init__(self, text: str, role: str) -> None:
-        super().__init__(text)
+    """One cell of the per-pass grid. Input/Output cells open the file browser on click."""
+
+    class OpenFileBrowser(Message):
+        def __init__(self, cell: "AssignCell") -> None:
+            self.cell = cell
+            super().__init__()
+
+    def __init__(self, text: str, role: str, col_key: str, field_key: str) -> None:
+        super().__init__(text, id=f"acell-{col_key}-{field_key}")
         self.add_class(role)  # "header" or "field"
+        self.col_key = col_key
+        self.field_key = field_key
+
+    def on_click(self) -> None:
+        if self.field_key in ("input", "output"):
+            self.post_message(self.OpenFileBrowser(self))
 
 
 class AssignColumn(Vertical):
@@ -170,9 +215,9 @@ class AssignColumn(Vertical):
         self.label_ = label
 
     def compose(self) -> ComposeResult:
-        yield AssignCell(self.label_, "header")
-        for _rkey, rlabel in env.ASSIGN_FIELD_ROWS:
-            yield AssignCell(rlabel, "field")
+        yield AssignCell(self.label_, "header", self.key_, "header")
+        for rkey, rlabel in env.ASSIGN_FIELD_ROWS:
+            yield AssignCell(rlabel, "field", self.key_, rkey)
 
 
 class ModelView(Vertical):
@@ -227,6 +272,57 @@ class ModelView(Vertical):
         if not self._did_settle:
             self._did_settle = True
             self.call_after_refresh(self.relayout_grid)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# File browser modal
+# ─────────────────────────────────────────────────────────────────────────────
+def browser_root() -> str:
+    """The default folder the tree opens on (FILE_BROWSER_ROOT, resolved from project root)."""
+    base = Path(__file__).resolve().parent.parent
+    root = base / env.FILE_BROWSER_ROOT
+    return str(root if root.exists() else base)
+
+
+class FileBrowserModal(ModalScreen):
+    """A modal overlay (dimmed backdrop, centered over the model view) with a directory tree.
+    Only the Select/Cancel buttons dismiss it — clicks on the dimmed backdrop do nothing."""
+
+    def __init__(self, root: str, title: str) -> None:
+        super().__init__()
+        self._root = root
+        self._title = title
+        self._chosen: str | None = None
+
+    def compose(self) -> ComposeResult:
+        with Horizontal(id="fb-scrim"):
+            yield Container(id="fb-left-spacer")
+            with Container(id="fb-center"):
+                with Vertical(id="fb-dialog"):
+                    with Horizontal(id="fb-pathbar"):
+                        yield Input(placeholder=env.FB_PATH_PLACEHOLDER, id="fb-path")
+                        yield Button("OK", id="fb-ok")
+                    yield DirectoryTree(self._root, id="fb-tree")
+                    with Horizontal(id="fb-actions"):
+                        yield Button("Select", id="fb-select")
+                        yield Button("Cancel", id="fb-cancel")
+
+    def on_mount(self) -> None:
+        self.query_one("#fb-dialog").border_title = self._title
+        self.query_one(DirectoryTree).focus()
+
+    def on_directory_tree_file_selected(self, event: DirectoryTree.FileSelected) -> None:
+        self._chosen = str(event.path)
+
+    def on_directory_tree_directory_selected(self, event: DirectoryTree.DirectorySelected) -> None:
+        self._chosen = str(event.path)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "fb-select":
+            self.dismiss(self._chosen)
+        elif event.button.id == "fb-cancel":
+            self.dismiss(None)
+        # "fb-ok" is a visual placeholder for now — no action.
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -288,6 +384,17 @@ class ApplaiGUI(App):
 
     def on_task_cell_selected(self, message: TaskCell.Selected) -> None:
         self.selected = message.index
+
+    def on_assign_cell_open_file_browser(self, message: AssignCell.OpenFileBrowser) -> None:
+        cell = message.cell
+        title = f"{cell.col_key.upper()} · {cell.field_key.upper()} FILE"
+
+        def closed(result: str | None) -> None:
+            if result:
+                cell.update(Path(result).name)
+                cell.add_class("chosen")
+
+        self.push_screen(FileBrowserModal(browser_root(), title), closed)
 
     def watch_selected(self, _old: int, _new: int) -> None:
         self._refresh()

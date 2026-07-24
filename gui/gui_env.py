@@ -15,7 +15,7 @@ SIDEBAR_FR = 1        # width weight of the left task selector
 MAIN_FR = 7           # width weight of the right view  →  1 : 7  ==  1/8 : 7/8
 
 # Padding (in cells) inside the main view.
-MAIN_PAD_X = 2
+MAIN_PAD_X = 1
 MAIN_PAD_Y = 1
 
 # CELL_GAP = the uniform gap (in terminal cells) AROUND and BETWEEN the 8 boxes. It is
@@ -166,10 +166,37 @@ ASSIGN_COL_GAP = 1                      # horizontal gap between the 4 columns
 ASSIGN_ROW_GAP = 0                      # vertical gap between cells within a column (reduced)
 ASSIGN_PAD = 0                          # inner padding of each cell (0 = fill hugs the border)
 ASSIGN_CELL_MIN_H = 3                   # a heavy border needs >= 3 rows to show text
-ASSIGN_COL_MIN_W = 8
+ASSIGN_COL_MIN_W = 6
 ASSIGN_BORDER_STYLE = "heavy"
 ASSIGN_CELL_BORDER = BASE00
 ASSIGN_HEADER_BG = BASE01               # the step-name header cell (row 1)
 ASSIGN_HEADER_TEXT = BASE3
 ASSIGN_FIELD_BG = BASE2                 # the model / input / output cells
 ASSIGN_FIELD_TEXT = BASE01
+ASSIGN_CHOSEN_TEXT = BLUE               # text color of an Input/Output cell once a path is set
+
+# ── File-browser modal (opens when an Input/Output cell is clicked) ──────────
+FILE_BROWSER_ROOT = "jobs"              # default folder to open, relative to the project root
+FB_PATH_PLACEHOLDER = "enter path here"
+FB_TITLE = "SELECT FILE"
+FB_WIDTH_PCT = 70                       # dialog size as a % of the model-view area (scales)
+FB_HEIGHT_PCT = 80
+FB_PAD = 1                              # inner padding of the dialog box
+FB_BORDER_STYLE = "double"
+FB_BORDER = BASE01
+FB_TITLE_COLOR = BLUE
+FB_DIALOG_BG = BASE3                    # opaque box background (sits over the dim scrim)
+FB_SCRIM_COLOR = BASE03                 # tint/dim drawn behind the dialog (approximates blur)
+FB_SCRIM_OPACITY = "55%"
+FB_TREE_BG = BASE2
+FB_TREE_TEXT = BASE01
+FB_TREE_BORDER_STYLE = "round"
+FB_TREE_BORDER = BASE00
+FB_INPUT_BG = BASE2
+FB_INPUT_TEXT = BASE01
+FB_SELECT_BG = CYAN                     # Select button (teal, like Run all)
+FB_SELECT_TEXT = BASE3
+FB_CANCEL_BG = BASE01                   # Cancel button (muted)
+FB_CANCEL_TEXT = BASE3
+FB_OK_BG = BLUE                         # the placeholder OK button next to the path input
+FB_OK_TEXT = BASE3
