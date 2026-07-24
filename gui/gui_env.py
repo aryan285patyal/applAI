@@ -230,3 +230,80 @@ FB_SAVE_LABEL = "Save here"             # confirm button label, output mode
 FB_NAME_PLACEHOLDER = "selected file"   # the name field below the tree (input mode = read-only)
 FB_NAME_BG = BASE2
 FB_NAME_TEXT = BASE01
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# PASS A VIEW  (right pane when the "Pass A" task is selected)
+# ═════════════════════════════════════════════════════════════════════════════
+# The whole view scrolls; each section is a bordered, titled box (auto height).
+PASSA_SECTION_GAP = 1
+PASSA_OUTER_PAD_X = 1
+PASSA_SECTION_BORDER_STYLE = "heavy"
+PASSA_SECTION_BORDER = BASE00
+PASSA_SECTION_BG = BASE3
+PASSA_TITLE_COLOR = BLUE
+
+PASSA_CONFIG_TITLE = "CONFIG"
+PASSA_PROGRESS_TITLE = "PROGRESS"
+PASSA_GATES_TITLE = "GATE LEDGER"
+PASSA_RUN_TITLE = "Run Pass A — live detail"
+PASSA_RESULTS_TITLE = "RESULTS"
+
+# Config chips (echo the Pass A column from the Model view)
+PASSA_CHIP_BG = BASE2
+PASSA_CHIP_LABEL = BASE00
+PASSA_CHIP_VALUE = BASE01
+
+# Status pill: state -> (background, text)
+PASSA_STATUS = {
+    "idle": (BASE01, BASE3),
+    "running": (CYAN, BASE03),
+    "done": (GREEN, BASE03),
+    "error": (RED, BASE3),
+}
+
+# Progress bar + metric cards
+PASSA_BAR_HEIGHT = 1
+PASSA_BAR_TRACK = BASE2
+PASSA_BAR_FILL = CYAN
+PASSA_CARD_BG = BASE2
+PASSA_CARD_LABEL = BASE00
+PASSA_IN_COLOR = GREEN
+PASSA_OUT_COLOR = RED
+PASSA_METRIC_COLOR = BASE01
+
+# In-vs-out bar
+PASSA_INOUT_HEIGHT = 1
+PASSA_IN_BG = GREEN
+PASSA_OUT_BG = RED
+PASSA_INOUT_TEXT = BASE03
+
+# Gate ledger colors (used as Rich hex markup)
+PASSA_GATE_DROPPED_COLOR = RED
+PASSA_GATE_FLAG_COLOR = YELLOW
+PASSA_GATE_OK_COLOR = GREEN
+
+# Run panel
+PASSA_RUN_BTN_BG = CYAN
+PASSA_RUN_BTN_TEXT = BASE03
+PASSA_RUN_BTN_LABEL = "▶  Run Pass A"
+PASSA_RUN_MONO_BG = BASE2
+PASSA_RUN_MONO_TEXT = BASE01
+PASSA_RUN_IDLE_JOB = "— idle —"
+PASSA_RUN_IDLE_PROMPT = "(the prompt sent to the model streams here while Pass A runs)"
+PASSA_RUN_IDLE_OUTPUT = "(the model's JSON output streams here, token by token)"
+
+# Results tables
+PASSA_TABLE_HEIGHT = 12
+PASSA_TABLE_BORDER = BASE00
+PASSA_TABLE_BG = BASE3
+PASSA_TABLE_TEXT = BASE01
+PASSA_TABLE_HEADER_BG = BASE01
+PASSA_TABLE_HEADER_TEXT = BASE3
+PASSA_TABLE_ROW_ODD = BASE2
+PASSA_TABLE_ROW_EVEN = BASE3
+PASSA_TABLE_CURSOR_BG = BLUE
+PASSA_TABLE_CURSOR_TEXT = BASE3
+PASSA_TABLE_TITLE_IN = GREEN
+PASSA_TABLE_TITLE_OUT = RED
+PASSA_TABLE_TITLE_SCAN = BASE01
