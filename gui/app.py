@@ -29,6 +29,16 @@ def equal_slots(total: int, n: int, gap: int, minimum: int) -> int:
     return max((total - gap * (n + 1)) // n, minimum)
 
 
+def distribute_gaps(total: int, ngaps: int) -> list[int]:
+    """Split `total` rows into `ngaps` near-equal gaps, spreading the remainder evenly so
+    every gap is within 1 of the others (edges included)."""
+    if ngaps <= 0:
+        return []
+    base = total // ngaps
+    rem = total - base * ngaps
+    return [base + ((i + 1) * rem) // ngaps - (i * rem) // ngaps for i in range(ngaps)]
+
+
 def build_css() -> str:
     """Assemble the whole stylesheet from gui_env values (so every knob is in one file)."""
     return f"""
@@ -46,7 +56,6 @@ def build_css() -> str:
     }}
     TaskCell {{
         width: 100%;
-        margin-bottom: {env.CELL_GAP};
         padding: {env.CELL_PAD};
         content-align: center middle;
         text-align: center;
@@ -66,17 +75,20 @@ def build_css() -> str:
         background: {env.MAIN_BG};
         color: {env.MAIN_TEXT};
         border: {env.MAIN_BORDER_STYLE} {env.MAIN_BORDER};
-        padding: {env.MAIN_PAD_Y} {env.MAIN_PAD_X};
     }}
     #main-switcher {{ width: 100%; height: 100%; }}
     #view-generic {{
         width: 100%; height: 100%;
+        padding: {env.MAIN_PAD_Y} {env.MAIN_PAD_X};
         content-align: center middle; text-align: center;
         color: {env.MAIN_TEXT};
     }}
 
     /* ── model view: three bordered sections dividing the pane ──────────── */
-    ModelView {{ width: 100%; height: 100%; }}
+    ModelView {{
+        width: 100%; height: 100%;
+        padding: {env.MODEL_SECTION_GAP} {env.MODEL_OUTER_PAD_X} 0 {env.MODEL_OUTER_PAD_X};
+    }}
     .model-section {{
         width: 100%;
         margin-bottom: {env.MODEL_SECTION_GAP};
@@ -229,20 +241,27 @@ class ApplaiGUI(App):
         self._relayout_sidebar()
 
     def _relayout_sidebar(self) -> None:
-        """Force all 8 selector cells to one identical integer height; center the stack."""
+        """Clamp every selector cell to [MIN, MAX] height, then spread ALL remaining space
+        into equal gaps — between cells AND at the top/bottom edges — so nothing pools under
+        the last ('Run all') cell."""
         try:
             sidebar = self.query_one("#sidebar")
         except Exception:
             return
         n = len(env.CELLS)
-        g = env.CELL_GAP
         h = sidebar.size.height
-        cell_h = equal_slots(h, n, g, env.CELL_MIN_HEIGHT)
-        leftover = max(h - (n * cell_h + n * g), 0)
-        top = max(leftover // 2, g)
-        sidebar.styles.padding = (top, g, 0, g)
-        for cell in self.query(TaskCell):
+        if h <= 0:
+            return
+        side = env.CELL_GAP
+        cell_h = (h - (n + 1) * env.CELL_GAP) // n
+        cell_h = max(env.CELL_MIN_HEIGHT, min(cell_h, env.CELL_MAX_HEIGHT))
+        # n+1 gaps (top edge, n-1 between, bottom edge); spread all slack evenly across them.
+        gaps = distribute_gaps(max(h - n * cell_h, 0), n + 1)
+        sidebar.styles.padding = (gaps[0], side, gaps[-1], side)
+        cells = list(self.query(TaskCell))
+        for i, cell in enumerate(cells):
             cell.styles.height = cell_h
+            cell.styles.margin = (0, 0, gaps[i + 1] if i < n - 1 else 0, 0)
 
     def action_move(self, delta: int) -> None:
         self.selected = (self.selected + delta) % len(env.CELLS)

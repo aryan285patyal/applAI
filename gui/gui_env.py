@@ -23,10 +23,12 @@ MAIN_PAD_Y = 1
 # bordered square. CELL_PAD = padding INSIDE each box; keep it 0 so the box hugs its border.
 CELL_GAP = 1
 CELL_PAD = 0
-# Every cell is forced to this exact height (computed at runtime = (sidebar_height - gaps) // 8,
-# but never below CELL_MIN_HEIGHT). Any leftover rows are split above/below so the 8 identical
-# boxes stay centered. A heavy border needs >= 3 rows to show a line of text.
+# Cell height is computed at runtime and CLAMPED to [CELL_MIN_HEIGHT, CELL_MAX_HEIGHT]. All
+# remaining vertical space is then spread as EQUAL gaps — between every cell and at the top/
+# bottom edges — so the 8 boxes are evenly distributed with no empty space pooling under the
+# last cell. A heavy border needs >= 3 rows to show a line of text.
 CELL_MIN_HEIGHT = 3
+CELL_MAX_HEIGHT = 5
 
 # ─────────────────────────────────────────────────────────────────────────────
 # BORDERS   (Textual border styles: "solid","round","heavy","double","thick","tall"...)
@@ -130,7 +132,12 @@ def placeholder(key: str, label: str) -> str:
 MODEL_SEC1_FR = 1                       # MONITORING height weight
 MODEL_SEC2_FR = 1                       # GPU · RUNTIME height weight
 MODEL_SEC3_FR = 2                       # PER-PASS ASSIGNMENT height weight
-MODEL_SECTION_GAP = 1                   # gap between the 3 sections
+# Padding is applied uniformly: MODEL_SECTION_GAP is the vertical gap BETWEEN sections AND
+# between the outer sections and the pane border (so top / between / bottom gaps all match);
+# MODEL_OUTER_PAD_X is the left/right inset to the pane border. These only move padding — the
+# section fr weights above still set the (window-scaling) heights.
+MODEL_SECTION_GAP = 1                   # uniform vertical gap (sections + top/bottom edges)
+MODEL_OUTER_PAD_X = 1                   # horizontal inset to the pane border (was 2; halved)
 MODEL_SECTION_BORDER_STYLE = "heavy"
 MODEL_SECTION_BORDER = BASE00
 MODEL_SECTION_BG = BASE3
