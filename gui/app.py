@@ -199,9 +199,9 @@ def build_css() -> str:
     }}
 
     #pa-config-row {{ width: 100%; height: auto; }}
-    .pa-chip {{ width: 1fr; height: auto; margin-right: 1; padding: 0 1; background: {env.PASSA_CHIP_BG}; }}
+    .pa-chip {{ width: 1fr; height: auto; margin-right: 1; }}
     .pa-chip-label {{ color: {env.PASSA_CHIP_LABEL}; }}
-    .pa-chip-value {{ color: {env.PASSA_CHIP_VALUE}; text-style: bold; }}
+    .pa-chip > AssignCell {{ height: 3; }}     /* editable cell — same widget as the model grid */
     #pa-status {{ width: auto; min-width: 11; content-align: center middle; text-align: center; text-style: bold; }}
 
     .pa-head {{ width: 100%; height: 1; }}
@@ -225,9 +225,8 @@ def build_css() -> str:
     #pa-run-status {{ width: 1fr; content-align: left middle; color: {env.MAIN_TEXT}; }}
     .pa-mono {{ width: 100%; height: auto; background: {env.PASSA_RUN_MONO_BG}; color: {env.PASSA_RUN_MONO_TEXT}; padding: 0 1; margin-bottom: 1; }}
 
-    #pa-results-row {{ width: 100%; height: auto; }}
     .pa-table {{
-        width: 1fr; height: {env.PASSA_TABLE_HEIGHT}; margin-right: 1;
+        width: 100%; height: {env.PASSA_TABLE_HEIGHT};
         border: round {env.PASSA_TABLE_BORDER};
         background: {env.PASSA_TABLE_BG}; color: {env.PASSA_TABLE_TEXT};
     }}
@@ -352,8 +351,8 @@ class AssignCell(Static):
             self.cell = cell
             super().__init__()
 
-    def __init__(self, text: str, col_key: str, field_key: str) -> None:
-        super().__init__(text, id=f"acell-{col_key}-{field_key}")
+    def __init__(self, text: str, col_key: str, field_key: str, prefix: str = "acell") -> None:
+        super().__init__(text, id=f"{prefix}-{col_key}-{field_key}")
         self.add_class("field")
         self.col_key = col_key
         self.field_key = field_key
@@ -483,14 +482,6 @@ class ModelView(VerticalScroll):
 # ─────────────────────────────────────────────────────────────────────────────
 # Pass A view
 # ─────────────────────────────────────────────────────────────────────────────
-def _pa_chip(label: str, value: str, vid: str) -> Container:
-    return Container(
-        Static(label, classes="pa-chip-label"),
-        Static(value, classes="pa-chip-value", id=vid),
-        classes="pa-chip",
-    )
-
-
 def _pa_metric(label: str, value: str, value_cls: str, cid: str) -> Container:
     return Container(
         Static(label, classes="pa-card-label"),
@@ -507,9 +498,10 @@ class PassAView(VerticalScroll):
     def compose(self) -> ComposeResult:
         with Container(id="pa-config", classes="passa-section"):
             with Horizontal(id="pa-config-row"):
-                yield _pa_chip("model", "…", "pa-cfg-model")
-                yield _pa_chip("input", "…", "pa-cfg-input")
-                yield _pa_chip("output", "…", "pa-cfg-output")
+                for fkey, flabel in env.ASSIGN_FIELD_ROWS:
+                    with Container(classes="pa-chip"):
+                        yield Static(fkey, classes="pa-chip-label")
+                        yield AssignCell(flabel, "passA", fkey, prefix="pacell")
                 yield Static("idle", id="pa-status")
 
         with Container(id="pa-progress", classes="passa-section"):
@@ -543,10 +535,7 @@ class PassAView(VerticalScroll):
             yield Static(env.PASSA_RUN_IDLE_OUTPUT, id="pa-run-output", classes="pa-mono")
 
         with Container(id="pa-results", classes="passa-section"):
-            with Horizontal(id="pa-results-row"):
-                yield DataTable(id="pa-table-scan", classes="pa-table")
-                yield DataTable(id="pa-table-in", classes="pa-table")
-                yield DataTable(id="pa-table-out", classes="pa-table")
+            yield DataTable(id="pa-table-all", classes="pa-table")
 
     def on_mount(self) -> None:
         for sid, title in (("pa-config", env.PASSA_CONFIG_TITLE),
@@ -577,37 +566,28 @@ class PassAView(VerticalScroll):
             self.query_one("#pa-inout-in", Static).styles.width = in_w
             self.query_one("#pa-inout-out", Static).styles.width = max(0, rw - in_w)
 
-    def _cfg(self, field: str) -> str:
-        default = env.ASSIGN_DEFAULTS.get("passA", {}).get(field, "—")
-        try:
-            cell = self.app.query_one(f"#acell-passA-{field}", AssignCell)
-            if "chosen" in cell.classes:
-                return str(cell.render())
-        except Exception:
-            pass
-        return default
+    def _bar(self, n: int, peak: int, color: str) -> str:
+        """A block-char bar with a dim dotted track — the 'hackerish' meter look."""
+        w = env.PASSA_GATE_BAR_WIDTH
+        filled = 0 if peak <= 0 else max(1 if n else 0, round(w * n / peak))
+        return (f"[{color}]{env.PASSA_GATE_BAR_CHAR * filled}[/]"
+                f"[{env.PASSA_GATE_TRACK_COLOR}]{env.PASSA_GATE_TRACK_CHAR * (w - filled)}[/]")
 
     def _gate_markup(self, gates: dict) -> str:
         if not gates:
-            return f"[{env.PASSA_GATE_OK_COLOR}]no jobs dropped by hard gates[/]"
-        lines = []
-        for label, (drop, flag) in gates.items():
+            return f"[{env.PASSA_GATE_OK_COLOR}]▎ no jobs dropped by hard gates[/]"
+        peak = max(max(d, f) for d, f in gates.values()) or 1
+        lw = env.PASSA_GATE_LABEL_WIDTH
+        colw = env.PASSA_GATE_BAR_WIDTH + 3          # bar + space + 2-wide count
+        lines = [f"[{env.PASSA_GATE_TRACK_COLOR}]{'gate':<{lw}}  {'dropped':<{colw}}   {'flagged'}[/]"]
+        for label, (drop, flag) in sorted(gates.items(), key=lambda kv: -kv[1][0]):
             lines.append(
-                f"{label:<20}  ·  [{env.PASSA_GATE_DROPPED_COLOR}]dropped {drop}[/]"
-                f"  ·  [{env.PASSA_GATE_FLAG_COLOR}]flagged {flag}[/]"
+                f"{label[:lw]:<{lw}}  {self._bar(drop, peak, env.PASSA_GATE_DROPPED_COLOR)} "
+                f"[{env.PASSA_GATE_DROPPED_COLOR}]{drop:>2}[/]   "
+                f"{self._bar(flag, peak, env.PASSA_GATE_FLAG_COLOR)} "
+                f"[{env.PASSA_GATE_FLAG_COLOR}]{flag:>2}[/]"
             )
         return "\n".join(lines)
-
-    def _fill_table(self, sel, cols, rows, title_color, title, count) -> None:
-        t = self.query_one(sel, DataTable)
-        t.clear(columns=True)
-        t.zebra_stripes = True
-        t.cursor_type = "row"
-        t.add_columns(*cols)
-        for r in rows:
-            t.add_row(*r)
-        t.border_title = f"{title} ({count})"
-        t.styles.border_title_color = title_color
 
     def refresh_data(self) -> None:
         d = load_passa_data()
@@ -616,10 +596,6 @@ class PassAView(VerticalScroll):
         processed = in_ + out
         pct = int(round(processed / total * 100)) if total else 0
         status = "done" if (processed and processed >= total) else ("running" if processed else "idle")
-
-        self.query_one("#pa-cfg-model", Static).update(self._cfg("model"))
-        self.query_one("#pa-cfg-input", Static).update(self._cfg("input"))
-        self.query_one("#pa-cfg-output", Static).update(self._cfg("output"))
 
         pill = self.query_one("#pa-status", Static)
         pill.update(f" {status} ")
@@ -638,15 +614,43 @@ class PassAView(VerticalScroll):
 
         self.query_one("#pa-gates-body", Static).update(self._gate_markup(d["gates"]))
 
-        self._fill_table("#pa-table-scan", ("ReqId", "Title"),
-                         [(j.get("jobReqId", ""), (j.get("title", "") or "")[:22]) for j in d["to_scan"]],
-                         env.PASSA_TABLE_TITLE_SCAN, "to scan", len(d["to_scan"]))
-        self._fill_table("#pa-table-in", ("ReqId", "Title"),
-                         [(j.get("jobReqId", ""), (j.get("title", "") or "")[:22]) for j in d["passed"]],
-                         env.PASSA_TABLE_TITLE_IN, "filtered in", in_)
-        self._fill_table("#pa-table-out", ("ReqId", "Reason"),
-                         [(j.get("jobReqId", ""), (j.get("detail") or j.get("rejectedBy", "") or "")[:22]) for j in d["rejected"]],
-                         env.PASSA_TABLE_TITLE_OUT, "filtered out", out)
+        self._fill_results(d)
+
+    def _fill_results(self, d: dict) -> None:
+        """One table: every job, with the factors that filtered it IN or OUT."""
+        t = self.query_one("#pa-table-all", DataTable)
+        t.clear(columns=True)
+        t.zebra_stripes = True
+        t.cursor_type = "row"
+        t.add_columns(*env.PASSA_RESULTS_COLS)
+
+        sep = env.PASSA_RESULTS_FACTOR_SEP
+        tw = env.PASSA_RESULTS_TITLE_WIDTH
+        by_id = {j.get("jobReqId"): j for j in d["to_scan"]}
+        passed = {j.get("jobReqId"): j for j in d["passed"]}
+        rejected = {j.get("jobReqId"): j for j in d["rejected"]}
+
+        order = list(by_id) or list(passed) + list(rejected)
+        for jid in order:
+            src = by_id.get(jid) or passed.get(jid) or rejected.get(jid) or {}
+            title = (src.get("title", "") or "")[:tw]
+            in_f, out_f = [], []
+            if jid in passed:
+                p = passed[jid]
+                reqs = p.get("requirements", [])
+                n_req = sum(1 for r in reqs if r.get("kind") == "required")
+                in_f.append("JD present")
+                in_f.append(f"{len(reqs)} reqs / {n_req} required")
+                flags = p.get("gateFlags", [])
+                in_f.append("gates passed" if not flags else f"gates passed ({len(flags)} unverified)")
+            if jid in rejected:
+                r = rejected[jid]
+                detail = (r.get("detail") or "").strip()
+                out_f.append(detail or r.get("rejectedBy", "rejected"))
+            t.add_row(jid, title, sep.join(in_f), sep.join(out_f))
+
+        t.border_title = f"{env.PASSA_RESULTS_TABLE_TITLE} ({len(order)})"
+        t.styles.border_title_color = env.PASSA_TABLE_TITLE_SCAN
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -788,9 +792,7 @@ class ApplaiGUI(App):
 
         def closed(result: str | None) -> None:
             if result:
-                cell.update(Path(result).name)
-                cell.add_class("chosen")
-                cell._path = result
+                self._set_field(cell.col_key, cell.field_key, Path(result).name, result)
 
         self.push_screen(FileBrowserModal(browser_root(), title, mode, default_name), closed)
 
@@ -809,13 +811,13 @@ class ApplaiGUI(App):
         self._set_field(message.key, "output", defaults["output"], str(scan / defaults["output"]))
 
     def _set_field(self, col: str, field: str, text: str, path: str | None) -> None:
-        try:
-            cell = self.query_one(f"#acell-{col}-{field}", AssignCell)
-        except Exception:
-            return
-        cell.update(text)
-        cell.add_class("chosen")
-        cell._path = path
+        """Update EVERY cell bound to this (column, field) — the Model view grid and the
+        Pass A config strip stay in sync because they share the same widget + state."""
+        for cell in self.query(AssignCell):
+            if cell.col_key == col and cell.field_key == field:
+                cell.update(text)
+                cell.add_class("chosen")
+                cell._path = path
 
     def watch_selected(self, _old: int, _new: int) -> None:
         self._refresh()

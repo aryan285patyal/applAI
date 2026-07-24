@@ -277,10 +277,15 @@ PASSA_IN_BG = GREEN
 PASSA_OUT_BG = RED
 PASSA_INOUT_TEXT = BASE03
 
-# Gate ledger colors (used as Rich hex markup)
+# Gate ledger — block-char bar charts ("hackerish": solid bar + dim track)
 PASSA_GATE_DROPPED_COLOR = RED
 PASSA_GATE_FLAG_COLOR = YELLOW
 PASSA_GATE_OK_COLOR = GREEN
+PASSA_GATE_BAR_CHAR = "█"               # filled cell
+PASSA_GATE_TRACK_CHAR = "·"             # empty cell (dim dotted track)
+PASSA_GATE_BAR_WIDTH = 26               # bar length in cells
+PASSA_GATE_LABEL_WIDTH = 20
+PASSA_GATE_TRACK_COLOR = BASE00
 
 # Run panel
 PASSA_RUN_BTN_BG = CYAN
@@ -306,3 +311,8 @@ PASSA_TABLE_CURSOR_TEXT = BASE3
 PASSA_TABLE_TITLE_IN = GREEN
 PASSA_TABLE_TITLE_OUT = RED
 PASSA_TABLE_TITLE_SCAN = BASE01
+# Single results table: ReqId · Title · In (why it passed) · Out (why it was dropped)
+PASSA_RESULTS_COLS = ["ReqId", "Title", "In", "Out"]
+PASSA_RESULTS_TABLE_TITLE = "all jobs"
+PASSA_RESULTS_TITLE_WIDTH = 26          # truncate long job titles to keep columns readable
+PASSA_RESULTS_FACTOR_SEP = ", "
