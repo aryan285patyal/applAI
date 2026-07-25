@@ -90,7 +90,7 @@ CELLS = [
     ("passA", "Pass A"),
     ("passB", "Pass B"),
     ("score", "Score"),
-    ("ph1", "ph1"),
+    ("filters", "Filters"),
     ("ph2", "ph2"),
     ("ph3", "ph3"),
     ("runall", "Run all"),
@@ -105,7 +105,6 @@ PLACEHOLDER = {
     "passA": "Requirement-extraction options for Pass A will live here.",
     "passB": "Evidence-coverage options for Pass B will live here.",
     "score": "Final tier + fit scoring options will live here.",
-    "ph1": "Placeholder task 1.",
     "ph2": "Placeholder task 2.",
     "ph3": "Placeholder task 3.",
     "runall": "This will run the whole pipeline end to end.",
@@ -404,3 +403,34 @@ ROW_RUNNING_STYLE = f"bold {BASE3} on {BLUE}"   # currently being processed
 ROW_IN_STYLE = f"bold {BASE03} on {GREEN}"      # filtered in
 ROW_OUT_STYLE = f"bold {BASE3} on {RED}"        # filtered out
 ROW_MID_STYLE = f"bold {BASE03} on {YELLOW}"    # middling coverage / fit
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# FILTERS VIEW  (read-only audit of every filter and what it costs)
+# ═════════════════════════════════════════════════════════════════════════════
+FILTERS_SECTIONS = [                    # (id, border title)
+    ("fl-a", "PASS A  ·  rule filters + hard gates"),
+    ("fl-b", "PASS B  ·  coverage filters"),
+    ("fl-s", "SCORING  ·  bands + thresholds"),
+]
+FILTERS_COLS = ["", "Filter", "Setting", "Kept", "Dropped"]
+FILTERS_SUMMARY_TITLE = "FUNNEL"
+FILTERS_EDIT_LABEL = "✎  Edit filters"
+FILTERS_ADD_LABEL = "+  Add filter"
+FILTERS_DEL_LABEL = "−  Delete filter"
+FILTERS_EDIT_NOTE = "Editing filters is not wired up yet — this view is read-only for now."
+
+FILTERS_KEPT_COLOR = GREEN
+FILTERS_DROP_COLOR = RED
+FILTERS_NAME_COLOR = BASE01
+FILTERS_VALUE_COLOR = BASE00
+FILTERS_ACTIVE_MARK = "●"               # filter is doing work (dropped > 0)
+FILTERS_IDLE_MARK = "○"                 # filter configured but nothing hit it
+FILTERS_OFF_MARK = "·"                  # filter effectively disabled
+FILTERS_ACTIVE_COLOR = RED
+FILTERS_IDLE_COLOR = GREEN
+FILTERS_OFF_COLOR = BASE00
+FILTERS_BTN_BG = BASE01
+FILTERS_BTN_TEXT = BASE3
+FILTERS_ADD_BG = CYAN
+FILTERS_ADD_TEXT = BASE03

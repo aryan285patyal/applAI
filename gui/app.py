@@ -185,7 +185,7 @@ def build_css() -> str:
     #fb-cancel {{ min-width: 14; margin: 0 1; background: {env.FB_CANCEL_BG}; color: {env.FB_CANCEL_TEXT}; }}
 
     /* ── Pass A / Pass B views (scrolling stack of bordered sections) ───── */
-    PassAView, PassBView, ScoreView {{
+    PassAView, PassBView, ScoreView, FiltersView {{
         width: 100%; height: 100%;
         padding: {env.PASSA_SECTION_GAP} {env.PASSA_OUTER_PAD_X} 0 {env.PASSA_OUTER_PAD_X};
         scrollbar-size-vertical: 1;
@@ -239,6 +239,11 @@ def build_css() -> str:
         scrollbar-color-hover: {env.PASSA_TITLE_COLOR};
         scrollbar-color-active: {env.PASSA_TITLE_COLOR};
     }}
+
+    .fl-actions {{ width: 100%; height: auto; align-horizontal: right; margin-top: 1; }}
+    .fl-btn {{ min-width: 18; margin-left: 1; background: {env.FILTERS_BTN_BG}; color: {env.FILTERS_BTN_TEXT}; }}
+    .fl-add {{ min-width: 18; margin-left: 1; background: {env.FILTERS_ADD_BG}; color: {env.FILTERS_ADD_TEXT}; }}
+    #fl-funnel-body, #fl-a-body, #fl-b-body, #fl-s-body {{ width: 100%; height: auto; }}
 
     .pa-table {{
         width: 100%; height: auto;   /* full table; the page scrolls */
@@ -384,6 +389,69 @@ def load_passb_data() -> dict:
     return {"scan": scan.name, "to_scan": to_scan, "passed": passed, "rejected": rejected,
             "status": status, "covs": covs, "hist": hist,
             "avg_cov": (sum(covs) / len(covs)) if covs else None}
+
+
+def load_filters_data() -> dict:
+    """Read every filter's configuration AND what it actually cost, from the latest scan.
+    Read-only: nothing here writes config."""
+    scan = latest_scan_dir()
+    root = project_root()
+
+    def read(p: Path) -> dict:
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+
+    filters = read(root / "config" / "filters.json")
+    facts = read(root / "config" / "candidate_facts.json")
+
+    all_jobs = read(scan / "all_jobs.json").get("jobs", [])
+    rule_pass = read(scan / "filter_script_passed_jobs.json").get("jobs", [])
+    rule_rej = read(scan / "filter_script_rejected_jobs.json").get("jobs", [])
+    a_pass = read(scan / "filter_A_passed_jobs.json").get("jobs", [])
+    a_rej = read(scan / "filter_A_rejected_jobs.json").get("jobs", [])
+    b_pass = read(scan / "filter_B_passed_jobs.json").get("jobs", [])
+    b_rej = read(scan / "filter_B_rejected_jobs.json").get("jobs", [])
+    scored_doc = read(scan / "filtered_jobs.json")
+    scored = scored_doc.get("jobs", [])
+    unscored = scored_doc.get("unscored", [])
+
+    rule_hits = Counter(j.get("rejectedBy", "") for j in rule_rej)
+    gate_hits = Counter()
+    for j in a_rej:
+        rb, detail = j.get("rejectedBy", ""), (j.get("detail", "") or "").lower()
+        if "no_jd" in rb:
+            gate_hits["jd"] += 1
+        elif "license" in detail or "driver" in detail:
+            gate_hits["license"] += 1
+        elif "work-study" in detail or "work study" in detail:
+            gate_hits["fws"] += 1
+        else:
+            gate_hits["other"] += 1
+    flag_hits = Counter()
+    for j in a_pass:
+        for f in j.get("gateFlags", []):
+            fl = f.lower()
+            flag_hits["license" if ("license" in fl or "driver" in fl) else "other"] += 1
+
+    cov_status = Counter()
+    for j in b_pass + b_rej:
+        for c in j.get("coverage", []):
+            cov_status[c.get("status", "missing")] += 1
+    covs = [j.get("requiredCoverage") for j in b_pass + b_rej
+            if isinstance(j.get("requiredCoverage"), (int, float))]
+
+    fits = [j.get("fitScore") for j in scored if isinstance(j.get("fitScore"), (int, float))]
+    tiers = Counter(j.get("tier") for j in scored if isinstance(j.get("tier"), int))
+
+    return {"scan": scan.name, "filters": filters, "facts": facts,
+            "counts": {"all": len(all_jobs), "rule_pass": len(rule_pass), "rule_rej": len(rule_rej),
+                       "a_pass": len(a_pass), "a_rej": len(a_rej),
+                       "b_pass": len(b_pass), "b_rej": len(b_rej),
+                       "scored": len(scored), "unscored": len(unscored)},
+            "rule_hits": rule_hits, "gate_hits": gate_hits, "flag_hits": flag_hits,
+            "cov_status": cov_status, "covs": covs, "fits": fits, "tiers": tiers}
 
 
 def load_score_data() -> dict:
@@ -1458,6 +1526,124 @@ class ScoreView(RunnableView, VerticalScroll):
         self.query_one("#sc-table-all", Static).update(t)
 
 
+class FiltersView(VerticalScroll):
+    """Read-only audit of every filter in the pipeline and what it costs.
+
+    One section per stage; each row is a filter with its current setting and how many jobs
+    it kept vs dropped in the latest scan. Edit/add/delete are visual placeholders."""
+
+    def compose(self) -> ComposeResult:
+        with Container(id="fl-funnel", classes="passa-section"):
+            yield Static("", id="fl-funnel-body")
+        for sid, _title in env.FILTERS_SECTIONS:
+            with Container(id=sid, classes="passa-section"):
+                yield Static("", id=f"{sid}-body")
+                with Horizontal(classes="fl-actions"):
+                    yield Button(env.FILTERS_ADD_LABEL, id=f"{sid}-add", classes="fl-add")
+                    yield Button(env.FILTERS_EDIT_LABEL, id=f"{sid}-edit", classes="fl-btn")
+                    yield Button(env.FILTERS_DEL_LABEL, id=f"{sid}-del", classes="fl-btn")
+
+    def on_mount(self) -> None:
+        self.query_one("#fl-funnel").border_title = env.FILTERS_SUMMARY_TITLE
+        for sid, title in env.FILTERS_SECTIONS:
+            self.query_one(f"#{sid}").border_title = title
+        self.refresh_data()
+
+    # ── helpers ──────────────────────────────────────────────────────────────
+    def _mark(self, dropped: int, enabled: bool) -> str:
+        if not enabled:
+            return f"[{env.FILTERS_OFF_COLOR}]{env.FILTERS_OFF_MARK}[/]"
+        if dropped:
+            return f"[{env.FILTERS_ACTIVE_COLOR}]{env.FILTERS_ACTIVE_MARK}[/]"
+        return f"[{env.FILTERS_IDLE_COLOR}]{env.FILTERS_IDLE_MARK}[/]"
+
+    def _table(self, rows) -> RichTable:
+        t = ruled_table(env.FILTERS_COLS,
+                        [env.FILTERS_NAME_COLOR, env.FILTERS_NAME_COLOR,
+                         env.FILTERS_VALUE_COLOR, env.FILTERS_KEPT_COLOR,
+                         env.FILTERS_DROP_COLOR],
+                        env.PASSA_RESULTS_GRID_COLOR, env.PASSA_RESULTS_HEADER_COLOR, "")
+        for name, setting, kept, dropped, enabled in rows:
+            k = "" if kept is None else str(kept)
+            d = "" if dropped is None else str(dropped)
+            t.add_row(self._mark(dropped or 0, enabled), name, setting, k, d)
+        return t
+
+    def refresh_data(self) -> None:
+        d = load_filters_data()
+        f, facts, c = d["filters"], d["facts"], d["counts"]
+        rh, gh, fh = d["rule_hits"], d["gate_hits"], d["flag_hits"]
+
+        # ── funnel summary ───────────────────────────────────────────────────
+        stages = [("scraped", c["all"], None),
+                  ("rule filter", c["rule_pass"], c["rule_rej"]),
+                  ("pass A", c["a_pass"], c["a_rej"]),
+                  ("pass B", c["b_pass"], c["b_rej"]),
+                  ("scored", c["scored"], c["unscored"])]
+        peak = max((k for _, k, _ in stages), default=1) or 1
+        lines = [f"[{env.FILTERS_VALUE_COLOR}]scan {d['scan']}[/]", ""]
+        for label, kept, dropped in stages:
+            drop_txt = "" if dropped is None else f"  [{env.FILTERS_DROP_COLOR}]−{dropped}[/]"
+            lines.append(f"{label:<14} {bar_markup(kept, peak, env.FILTERS_KEPT_COLOR)} "
+                         f"[{env.FILTERS_KEPT_COLOR}]{kept:>3}[/]{drop_txt}")
+        self.query_one("#fl-funnel-body", Static).update("\n".join(lines))
+
+        # ── Pass A: rule filters + hard gates ────────────────────────────────
+        campuses = f.get("allowedCampuses", [])
+        block = f.get("titleBlocklist", [])
+        lic = facts.get("drivers_license", "unknown")
+        rows_a = [
+            ("posting age", f"max {f.get('maxPostingAgeDays','—')} days",
+             c["rule_pass"], rh.get("rule:stale", 0), True),
+            ("allowed campuses", f"{len(campuses)}: {', '.join(campuses[:3])}"
+             + ("…" if len(campuses) > 3 else ""),
+             c["rule_pass"], rh.get("rule:campus", 0), bool(campuses)),
+            ("title blocklist", f"{len(block)}: {', '.join(block[:3])}"
+             + ("…" if len(block) > 3 else ""),
+             c["rule_pass"], rh.get("rule:titleblock", 0), bool(block)),
+            ("JD present", "required before extraction",
+             c["a_pass"], gh.get("jd", 0), True),
+            ("driver's licence", f"candidate: {lic}"
+             + (f"  ·  {fh.get('license',0)} flagged" if fh.get("license") else ""),
+             None, gh.get("license", 0), lic != "unknown"),
+            ("federal work-study", f"eligible: {facts.get('federal_work_study_eligible', False)}",
+             None, gh.get("fws", 0), True),
+            ("other hard gates", "manual review",
+             None, gh.get("other", 0), True),
+        ]
+        self.query_one("#fl-a-body", Static).update(self._table(rows_a))
+
+        # ── Pass B: coverage ─────────────────────────────────────────────────
+        thr = f.get("minRequiredCoverage", 0.0)
+        cs = d["cov_status"]
+        covs = d["covs"]
+        below = sum(1 for x in covs if x < env.PASSB_COV_MID)
+        rows_b = [
+            ("min required coverage", f"≥ {thr}", c["b_pass"], c["b_rej"], float(thr) > 0),
+            ("requirement: met", "profile clearly evidences it", cs.get("met", 0), None, True),
+            ("requirement: partial", "transferable evidence", cs.get("partial", 0), None, True),
+            ("requirement: missing", "no evidence found", None, cs.get("missing", 0), True),
+            ("low-coverage jobs", f"< {env.PASSB_COV_MID} coverage", None, below, True),
+        ]
+        self.query_one("#fl-b-body", Static).update(self._table(rows_b))
+
+        # ── Scoring: bands ───────────────────────────────────────────────────
+        fits, tiers = d["fits"], d["tiers"]
+        rows_s = [
+            ("fit band: strong", f"≥ {env.SCORE_FIT_HIGH}",
+             sum(1 for x in fits if x >= env.SCORE_FIT_HIGH), None, True),
+            ("fit band: middling", f"{env.SCORE_FIT_MID}–{env.SCORE_FIT_HIGH - 1}",
+             sum(1 for x in fits if env.SCORE_FIT_MID <= x < env.SCORE_FIT_HIGH), None, True),
+            ("fit band: weak", f"< {env.SCORE_FIT_MID}",
+             None, sum(1 for x in fits if x < env.SCORE_FIT_MID), True),
+            ("tier 1 · direct match", "project/skill evidence", tiers.get(1, 0), None, True),
+            ("tier 2 · STEM support", "grades qualify", tiers.get(2, 0), None, True),
+            ("tier 3 · general", "easy to land", tiers.get(3, 0), None, True),
+            ("unscored", "model failed to score", None, c["unscored"], True),
+        ]
+        self.query_one("#fl-s-body", Static).update(self._table(rows_s))
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # File browser modal
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1554,6 +1740,7 @@ class ApplaiGUI(App):
                     yield PassAView(id="view-passa")
                     yield PassBView(id="view-passb")
                     yield ScoreView(id="view-score")
+                    yield FiltersView(id="view-filters")
 
     def on_mount(self) -> None:
         self._refresh()
@@ -1606,6 +1793,10 @@ class ApplaiGUI(App):
         self.push_screen(FileBrowserModal(browser_root(), title, mode, default_name), closed)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id or ""
+        if bid.startswith("fl-") and bid.split("-")[-1] in ("add", "edit", "del"):
+            self.notify(env.FILTERS_EDIT_NOTE, title="Filters", timeout=4)
+            return
         views = {"pa-run-btn": PassAView, "pb-run-btn": PassBView, "sc-run-btn": ScoreView}
         cls = views.get(event.button.id or "")
         if cls is None:
@@ -1695,6 +1886,9 @@ class ApplaiGUI(App):
         elif key == "score":
             switcher.current = "view-score"
             self.call_after_refresh(self.query_one(ScoreView).refresh_data)
+        elif key == "filters":
+            switcher.current = "view-filters"
+            self.call_after_refresh(self.query_one(FiltersView).refresh_data)
         else:
             switcher.current = "view-generic"
             self.query_one("#view-generic", Static).update(env.placeholder(key, label))
