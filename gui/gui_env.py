@@ -91,8 +91,8 @@ CELLS = [
     ("passB", "Pass B"),
     ("score", "Score"),
     ("filters", "Filters"),
-    ("ph2", "ph2"),
-    ("ph3", "ph3"),
+    ("profile", "MyProfile"),
+    ("usage", "Usage"),
     ("runall", "Run all"),
 ]
 RUNALL_KEY = "runall"
@@ -105,8 +105,6 @@ PLACEHOLDER = {
     "passA": "Requirement-extraction options for Pass A will live here.",
     "passB": "Evidence-coverage options for Pass B will live here.",
     "score": "Final tier + fit scoring options will live here.",
-    "ph2": "Placeholder task 2.",
-    "ph3": "Placeholder task 3.",
     "runall": "This will run the whole pipeline end to end.",
 }
 
@@ -434,3 +432,171 @@ FILTERS_BTN_BG = BASE01
 FILTERS_BTN_TEXT = BASE3
 FILTERS_ADD_BG = CYAN
 FILTERS_ADD_TEXT = BASE03
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# MYPROFILE VIEW
+# ═════════════════════════════════════════════════════════════════════════════
+PROFILE_SEC_SUMMARY = "PROFILE  ·  myProfile.md"
+PROFILE_SEC_ADD = "ADD DETAILS"
+PROFILE_SEC_JSON = "JSON EXPORT  ·  copy this prompt into Claude"
+PROFILE_SEC_RAG = "RAG  ·  vector database (future)"
+PROFILE_SEC_SKILLS = "SKILLS  ·  proof + relevance"
+
+PROFILE_VIEW_HEIGHT = 14                # scrollable height of the rendered profile
+PROFILE_JSON_PROMPT_HEIGHT = 10
+PROFILE_ADD_BUTTONS = [                 # (id suffix, label) — placeholders for now
+    ("skill", "+  Add skill"),
+    ("project", "+  Add project"),
+    ("exp", "+  Add experience"),
+    ("gap", "✎  Fill a [NEEDS INPUT] gap"),
+]
+PROFILE_ADD_NOTE = "Editing the profile isn't wired up yet — this view is read-only for now."
+PROFILE_COPY_LABEL = "⧉  Copy prompt"
+PROFILE_COPY_NOTE = "Prompt shown below — select it in your terminal and copy into Claude."
+
+# The prompt the user pastes into Claude to get a JSON profile back.
+PROFILE_JSON_PROMPT = """Convert the candidate profile below into a single valid JSON object.
+
+Rules:
+- Output ONLY JSON — no prose, no markdown fences.
+- Preserve every fact; never invent one. Use null for anything unknown.
+- Keep the [NEEDS INPUT] items as null and list their keys under "gaps".
+- Shape:
+  {
+    "identity": {"name": ..., "email": ..., "location": ..., "links": {...}},
+    "workAuthorization": {"status": ..., "onCampusEligible": ..., "federalWorkStudy": ...,
+                          "driversLicense": ...},
+    "education": {"school": ..., "degree": ..., "gradDate": ..., "gpa": {...},
+                  "coursework": [...]},
+    "skills": [{"name": ..., "level": ..., "evidence": ["<project or course>"]}],
+    "projects": [{"name": ..., "languages": [...], "summary": ..., "skills": [...]}],
+    "experience": [{"role": ..., "org": ..., "dates": ..., "summary": ...}],
+    "availability": {...},
+    "gaps": ["<field names still unknown>"]
+  }
+
+PROFILE:
+"""
+
+PROFILE_RAG_LINES = [
+    "Today every pass re-reads the whole profile as plain text, so the model sees",
+    "everything at once and has to find what matters on its own.",
+    "",
+    "Planned: chunk the profile (plus resumes, project READMEs and past applications)",
+    "into a local vector database, then retrieve only the few chunks that actually",
+    "relate to each job. That gives:",
+    "  · sharper evidence matching in Pass B — real quotes, not a whole-file scan",
+    "  · resume bullets pulled from the closest-matching past work",
+    "  · room to grow the profile without blowing up the context window",
+    "",
+    "Status: not started. Nothing in the pipeline depends on it yet.",
+]
+
+PROFILE_SKILL_COLS = ["Skill", "Proof (from profile)", "Seen in jobs", "Relevance"]
+PROFILE_SKILL_BAR_W = 14
+PROFILE_SKILL_MAX = 40                  # cap the table so it stays readable
+PROFILE_REL_HIGH_COLOR = GREEN
+PROFILE_REL_MID_COLOR = YELLOW
+PROFILE_REL_LOW_COLOR = BASE00
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# USAGE VIEW  (plain-English explanation of what the app does)
+# ═════════════════════════════════════════════════════════════════════════════
+USAGE_SECTIONS = [
+    ("us-scrape", "STEP 1  ·  collecting jobs"),
+    ("us-rule", "STEP 2  ·  the quick rule check"),
+    ("us-a", "STEP 3  ·  Pass A — reading each job ad"),
+    ("us-b", "STEP 4  ·  Pass B — matching you to it"),
+    ("us-s", "STEP 5  ·  Scoring — ranking what's left"),
+    ("us-future", "COMING LATER"),
+]
+USAGE_BULLET = "·"
+USAGE_TEXT_COLOR = MAIN_TEXT
+USAGE_HEAD_COLOR = BLUE
+USAGE_NUM_COLOR = CYAN
+
+# Plain-English copy. {placeholders} are filled at runtime with live settings.
+USAGE_BODY = {
+    "us-scrape": [
+        "You browse the university job board and let Claude read the listing pages.",
+        "It writes down every job it sees — the title, the ID, the campus, the link",
+        "and the date it was posted — into one file for this scan.",
+        "Nothing is judged yet. This step just gathers.",
+        "",
+        "Right now: {n_all} jobs collected in {scan}.",
+    ],
+    "us-rule": [
+        "Before any AI is involved, obvious non-starters are thrown out by simple rules.",
+        "This is fast and free — no model runs — so it happens first.",
+        "",
+        "A job is dropped if:",
+        "  {b} it was posted more than {age} days ago,",
+        "  {b} it isn't at one of your campuses ({campuses}),",
+        "  {b} its title contains a word you've blocked ({blocked}).",
+        "",
+        "Right now: {n_rule_pass} kept, {n_rule_rej} dropped.",
+    ],
+    "us-a": [
+        "The local AI reads each job ad properly and writes out a checklist of what",
+        "the employer is asking for. For every item it also decides two things:",
+        "  {b} is this genuinely required, or just nice to have?",
+        "  {b} is it a hard yes/no fact (a licence, a certificate) or a soft skill?",
+        "",
+        "Then the app — not the AI — checks the hard facts against what you've told it",
+        "about yourself. If a job absolutely needs something you definitively don't have,",
+        "it's dropped here. If the app isn't sure, the job is KEPT and simply flagged,",
+        "so you never lose a job to a missing detail.",
+        "",
+        "Right now: {n_a_pass} kept, {n_a_rej} dropped.",
+    ],
+    "us-b": [
+        "Now the AI compares you to each job, one requirement at a time.",
+        "For every requirement it answers: do you clearly have this, partly have it,",
+        "or not at all — and it must quote the line from your profile that proves it.",
+        "That quote is the important part: it stops the AI from just guessing.",
+        "",
+        "Those answers add up to a coverage score between 0 and 1 — roughly",
+        "'what fraction of the must-haves can you actually evidence?'",
+        "",
+        "Right now: coverage threshold is {thr} (jobs below it get dropped),",
+        "{n_b_pass} kept, {n_b_rej} dropped.",
+    ],
+    "us-s": [
+        "Finally each surviving job gets a score out of 100 — an honest guess at your",
+        "chances of being picked — plus a tier saying what kind of job it is:",
+        "  {b} tier 1 — you have direct project or skill evidence for this work",
+        "  {b} tier 2 — a STEM support role your grades qualify you for",
+        "  {b} tier 3 — a general role that's easier to land",
+        "",
+        "The AI sees the coverage checklist from the previous step, so the score is",
+        "based on visible evidence rather than a vague impression.",
+        "The result is a ranked shortlist: apply from the top down.",
+        "",
+        "Right now: {n_scored} jobs scored, average {avg_fit}, best {top_fit}.",
+    ],
+    "us-future": [
+        "Things this app doesn't do yet, in plain terms:",
+        "",
+        "  {b} Tailored resumes and cover letters — pull your best true accomplishments",
+        "    for each job and word them the way the ad does. Never invents anything.",
+        "  {b} A memory of what worked (feedback loop) — record which applications got",
+        "    replies, then let the scorer learn from your real outcomes instead of guessing.",
+        "  {b} RAG / vector database — store your profile, resumes and project notes in",
+        "    pieces so the AI can pull just the relevant bits for each job.",
+        "  {b} Live machine monitoring — show memory, graphics-card use and disk speed",
+        "    while the models run.",
+        "  {b} Graphics-card controls — pick which card to use and how much of the model",
+        "    to keep on it.",
+        "  {b} Pick models from a dropdown — read the installed list automatically",
+        "    instead of typing names.",
+        "  {b} Editing filters here — add, change or delete a rule from this app instead",
+        "    of editing files by hand.",
+        "  {b} Remembering jobs across scans — so you're never shown the same posting twice.",
+        "  {b} Automatic scraping — collect the listings without doing it by hand.",
+        "  {b} Assisted applying — pre-fill application forms with your details.",
+        "  {b} Effort vs reward — flag long-shot jobs so you don't spend a whole evening",
+        "    on one when three easy wins are sitting at the top of the list.",
+    ],
+}

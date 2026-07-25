@@ -13,6 +13,7 @@ Keys: ↑/↓ move selection · click a cell to select it · q quits.
 """
 
 from collections import Counter
+import re
 from datetime import datetime
 import json
 from pathlib import Path
@@ -185,7 +186,7 @@ def build_css() -> str:
     #fb-cancel {{ min-width: 14; margin: 0 1; background: {env.FB_CANCEL_BG}; color: {env.FB_CANCEL_TEXT}; }}
 
     /* ── Pass A / Pass B views (scrolling stack of bordered sections) ───── */
-    PassAView, PassBView, ScoreView, FiltersView {{
+    PassAView, PassBView, ScoreView, FiltersView, ProfileView, UsageView {{
         width: 100%; height: 100%;
         padding: {env.PASSA_SECTION_GAP} {env.PASSA_OUTER_PAD_X} 0 {env.PASSA_OUTER_PAD_X};
         scrollbar-size-vertical: 1;
@@ -239,6 +240,25 @@ def build_css() -> str:
         scrollbar-color-hover: {env.PASSA_TITLE_COLOR};
         scrollbar-color-active: {env.PASSA_TITLE_COLOR};
     }}
+
+    #pf-scroll {{
+        width: 100%; height: {env.PROFILE_VIEW_HEIGHT};
+        overflow-x: hidden; scrollbar-size-vertical: 1;
+        scrollbar-background: {env.PASSA_SECTION_BG};
+        scrollbar-color: {env.PASSA_SECTION_BORDER};
+        scrollbar-color-hover: {env.PASSA_TITLE_COLOR};
+    }}
+    #pf-prompt-scroll {{
+        width: 100%; height: {env.PROFILE_JSON_PROMPT_HEIGHT};
+        overflow-x: hidden; scrollbar-size-vertical: 1;
+        scrollbar-background: {env.PASSA_SECTION_BG};
+        scrollbar-color: {env.PASSA_SECTION_BORDER};
+        scrollbar-color-hover: {env.PASSA_TITLE_COLOR};
+    }}
+    #pf-json-row {{ width: 100%; height: auto; margin-bottom: 1; }}
+    #pf-stats {{ width: 100%; height: auto; margin-bottom: 1; }}
+    #pf-rag-body, #pf-skills-body {{ width: 100%; height: auto; color: {env.USAGE_TEXT_COLOR}; }}
+    UsageView Static {{ width: 100%; height: auto; color: {env.USAGE_TEXT_COLOR}; }}
 
     .fl-actions {{ width: 100%; height: auto; align-horizontal: right; margin-top: 1; }}
     .fl-btn {{ min-width: 18; margin-left: 1; background: {env.FILTERS_BTN_BG}; color: {env.FILTERS_BTN_TEXT}; }}
@@ -389,6 +409,94 @@ def load_passb_data() -> dict:
     return {"scan": scan.name, "to_scan": to_scan, "passed": passed, "rejected": rejected,
             "status": status, "covs": covs, "hist": hist,
             "avg_cov": (sum(covs) / len(covs)) if covs else None}
+
+
+def load_profile_data() -> dict:
+    """Read myProfile.md plus every signal we can use to rate each skill's relevance.
+    Read-only — nothing here writes the profile."""
+    root = project_root()
+    p = root / "myProfile.md"
+    text = p.read_text(encoding="utf-8") if p.exists() else ""
+
+    sections = [ln.strip("# ").strip() for ln in text.splitlines() if ln.startswith("## ")]
+    gaps = text.count("[NEEDS INPUT]")
+    confirmed = text.count("[CONFIRMED]")
+
+    # ── skills: parse the "Technical Skills" block into individual skill tokens ──
+    skills: list[str] = []
+    in_block = False
+    for ln in text.splitlines():
+        if ln.startswith("## "):
+            in_block = "technical skills" in ln.lower()
+            continue
+        if in_block and ln.strip().startswith("-"):
+            body = ln.strip().lstrip("- ").strip()
+            if ":" in body:
+                body = body.split(":", 1)[1]
+            body = re.sub(r"\([^)]*\)", "", body)      # drop parentheticals BEFORE splitting,
+            body = re.sub(r"\[[^\]]*\]", "", body)      # so commas inside them don't fragment
+            for tok in re.split(r"[,;]", body):
+                tok = tok.strip(" .·()")
+                if "(" in tok or ")" in tok:            # leftover from an unbalanced pair
+                    tok = tok.replace("(", "").replace(")", "").strip()
+                if 2 <= len(tok) <= 34 and not tok.lower().startswith("your strongest"):
+                    skills.append(tok)
+    seen, uniq = set(), []
+    for s in skills:
+        k = s.lower()
+        if k not in seen:
+            seen.add(k)
+            uniq.append(s)
+    skills = uniq[:env.PROFILE_SKILL_MAX]
+
+    # ── proof: which project / section mentions the skill ──
+    proj_blocks = []
+    cur_name, cur_txt = None, []
+    for ln in text.splitlines():
+        if ln.startswith("### "):
+            if cur_name:
+                proj_blocks.append((cur_name, "\n".join(cur_txt)))
+            cur_name = ln[4:].split("[")[0].strip()
+            cur_txt = []
+        elif cur_name:
+            cur_txt.append(ln)
+    if cur_name:
+        proj_blocks.append((cur_name, "\n".join(cur_txt)))
+
+    # ── relevance: how often the skill shows up in scan results ──
+    scan = latest_scan_dir()
+
+    def read(name: str) -> dict:
+        f = scan / name
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+
+    scored = read("filtered_jobs.json").get("jobs", [])
+    b_jobs = read("filter_B_passed_jobs.json").get("jobs", [])
+    a_jobs = read("filter_A_passed_jobs.json").get("jobs", [])
+
+    rows = []
+    for sk in skills:
+        low = sk.lower()
+        proof = next((n for n, body in proj_blocks if low in body.lower()), "")
+        if not proof:
+            proof = "listed in skills"
+        matched = sum(1 for j in scored
+                      for m in (j.get("matchedSkills") or []) if low in str(m).lower())
+        covered = sum(1 for j in b_jobs for c in j.get("coverage", [])
+                      if c.get("status") in ("met", "partial") and low in c.get("requirement", "").lower())
+        asked = sum(1 for j in a_jobs for r in j.get("requirements", [])
+                    if low in r.get("text", "").lower())
+        rows.append({"skill": sk, "proof": proof, "matched": matched,
+                     "score": matched * 2 + covered + asked})
+
+    rows.sort(key=lambda r: (-r["score"], r["skill"].lower()))
+    return {"text": text, "path": str(p), "exists": p.exists(),
+            "sections": sections, "gaps": gaps, "confirmed": confirmed,
+            "words": len(text.split()), "skills": rows, "scan": scan.name,
+            "n_scored": len(scored)}
 
 
 def load_filters_data() -> dict:
@@ -1644,6 +1752,122 @@ class FiltersView(VerticalScroll):
         self.query_one("#fl-s-body", Static).update(self._table(rows_s))
 
 
+class ProfileView(VerticalScroll):
+    """Read-only view of myProfile.md, a JSON-export prompt, a RAG placeholder,
+    and a skills table with proof + relevance."""
+
+    def compose(self) -> ComposeResult:
+        with Container(id="pf-summary", classes="passa-section"):
+            yield Static("", id="pf-stats")
+            with VerticalScroll(id="pf-scroll"):
+                yield Static("", id="pf-body", classes="pa-mono")
+
+        with Container(id="pf-add", classes="passa-section"):
+            yield Static(env.PROFILE_ADD_NOTE, classes="pa-subtle")
+            with Horizontal(classes="fl-actions"):
+                for key, label in env.PROFILE_ADD_BUTTONS:
+                    yield Button(label, id=f"pf-add-{key}", classes="fl-btn")
+
+        with Container(id="pf-json", classes="passa-section"):
+            with Horizontal(id="pf-json-row"):
+                for fkey, flabel in env.ASSIGN_FIELD_ROWS[1:]:      # input + output only
+                    with Container(classes="pa-chip"):
+                        yield Static(fkey, classes="pa-chip-label")
+                        yield AssignCell(flabel, "profile", fkey, prefix="pfcell")
+            with VerticalScroll(id="pf-prompt-scroll"):
+                yield Static("", id="pf-prompt", classes="pa-mono")
+            with Horizontal(classes="fl-actions"):
+                yield Button(env.PROFILE_COPY_LABEL, id="pf-copy", classes="fl-add")
+
+        with Container(id="pf-rag", classes="passa-section"):
+            yield Static("\n".join(env.PROFILE_RAG_LINES), id="pf-rag-body")
+
+        with Container(id="pf-skills", classes="passa-section"):
+            yield Static("", id="pf-skills-body")
+
+    def on_mount(self) -> None:
+        for sid, title in (("pf-summary", env.PROFILE_SEC_SUMMARY),
+                           ("pf-add", env.PROFILE_SEC_ADD),
+                           ("pf-json", env.PROFILE_SEC_JSON),
+                           ("pf-rag", env.PROFILE_SEC_RAG),
+                           ("pf-skills", env.PROFILE_SEC_SKILLS)):
+            self.query_one(f"#{sid}").border_title = title
+        self.refresh_data()
+
+    def refresh_data(self) -> None:
+        d = load_profile_data()
+        if not d["exists"]:
+            self.query_one("#pf-stats", Static).update(
+                f"[{env.PASSA_OUT_COLOR}]myProfile.md not found[/]")
+            return
+        self.query_one("#pf-stats", Static).update(
+            f"[{env.FILTERS_VALUE_COLOR}]{d['path']}[/]\n"
+            f"{len(d['sections'])} sections · {d['words']} words · "
+            f"[{env.PASSA_IN_COLOR}]{d['confirmed']} confirmed[/] · "
+            f"[{env.PASSA_OUT_COLOR}]{d['gaps']} gaps[/]")
+        self.query_one("#pf-body", Static).update(d["text"])
+        self.query_one("#pf-prompt", Static).update(
+            env.PROFILE_JSON_PROMPT + d["text"][:400] + "\n…")
+
+        peak = max((r["score"] for r in d["skills"]), default=1) or 1
+        t = ruled_table(env.PROFILE_SKILL_COLS,
+                        [env.PASSA_RESULTS_ID_COLOR, env.FILTERS_VALUE_COLOR,
+                         env.PASSA_RESULTS_ID_COLOR, env.PASSA_RESULTS_ID_COLOR],
+                        env.PASSA_RESULTS_GRID_COLOR, env.PASSA_RESULTS_HEADER_COLOR,
+                        f"skills ({len(d['skills'])}) · relevance from {d['scan']}")
+        for r in d["skills"]:
+            sc = r["score"]
+            color = (env.PROFILE_REL_HIGH_COLOR if sc >= peak * 0.5 else
+                     env.PROFILE_REL_MID_COLOR if sc > 0 else env.PROFILE_REL_LOW_COLOR)
+            w = env.PROFILE_SKILL_BAR_W
+            filled = 0 if peak <= 0 else round(w * sc / peak)
+            bar = (f"[{color}]{env.PASSA_GATE_BAR_CHAR * filled}[/]"
+                   f"[{env.PASSA_GATE_TRACK_COLOR}]{env.PASSA_GATE_TRACK_CHAR * (w - filled)}[/]")
+            t.add_row(r["skill"], r["proof"], str(r["matched"]), f"{bar} {sc}")
+        self.query_one("#pf-skills-body", Static).update(t)
+
+
+class UsageView(VerticalScroll):
+    """Plain-English explanation of what the app is doing, with live numbers."""
+
+    def compose(self) -> ComposeResult:
+        for sid, _title in env.USAGE_SECTIONS:
+            with Container(id=sid, classes="passa-section"):
+                yield Static("", id=f"{sid}-body")
+
+    def on_mount(self) -> None:
+        for sid, title in env.USAGE_SECTIONS:
+            self.query_one(f"#{sid}").border_title = title
+        self.refresh_data()
+
+    def refresh_data(self) -> None:
+        d = load_filters_data()
+        s = load_score_data()
+        f, c = d["filters"], d["counts"]
+        campuses = ", ".join(f.get("allowedCampuses", [])[:3]) or "—"
+        blocked = ", ".join(f.get("titleBlocklist", [])[:3]) or "—"
+        avg, top = s["avg_fit"], s["top_fit"]
+        vals = {
+            "b": f"[{env.USAGE_NUM_COLOR}]{env.USAGE_BULLET}[/]",
+            "scan": d["scan"], "n_all": c["all"], "age": f.get("maxPostingAgeDays", "—"),
+            "campuses": campuses, "blocked": blocked,
+            "n_rule_pass": c["rule_pass"], "n_rule_rej": c["rule_rej"],
+            "n_a_pass": c["a_pass"], "n_a_rej": c["a_rej"],
+            "thr": f.get("minRequiredCoverage", 0.0),
+            "n_b_pass": c["b_pass"], "n_b_rej": c["b_rej"],
+            "n_scored": c["scored"],
+            "avg_fit": "—" if avg is None else f"{avg:.0f}/100",
+            "top_fit": "—" if top is None else f"{int(top)}/100",
+        }
+        for sid, _title in env.USAGE_SECTIONS:
+            body = "\n".join(env.USAGE_BODY.get(sid, []))
+            try:
+                body = body.format(**vals)
+            except Exception:
+                pass
+            self.query_one(f"#{sid}-body", Static).update(body)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # File browser modal
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1741,6 +1965,8 @@ class ApplaiGUI(App):
                     yield PassBView(id="view-passb")
                     yield ScoreView(id="view-score")
                     yield FiltersView(id="view-filters")
+                    yield ProfileView(id="view-profile")
+                    yield UsageView(id="view-usage")
 
     def on_mount(self) -> None:
         self._refresh()
@@ -1796,6 +2022,12 @@ class ApplaiGUI(App):
         bid = event.button.id or ""
         if bid.startswith("fl-") and bid.split("-")[-1] in ("add", "edit", "del"):
             self.notify(env.FILTERS_EDIT_NOTE, title="Filters", timeout=4)
+            return
+        if bid.startswith("pf-add-"):
+            self.notify(env.PROFILE_ADD_NOTE, title="MyProfile", timeout=4)
+            return
+        if bid == "pf-copy":
+            self.notify(env.PROFILE_COPY_NOTE, title="JSON export", timeout=5)
             return
         views = {"pa-run-btn": PassAView, "pb-run-btn": PassBView, "sc-run-btn": ScoreView}
         cls = views.get(event.button.id or "")
@@ -1889,6 +2121,12 @@ class ApplaiGUI(App):
         elif key == "filters":
             switcher.current = "view-filters"
             self.call_after_refresh(self.query_one(FiltersView).refresh_data)
+        elif key == "profile":
+            switcher.current = "view-profile"
+            self.call_after_refresh(self.query_one(ProfileView).refresh_data)
+        elif key == "usage":
+            switcher.current = "view-usage"
+            self.call_after_refresh(self.query_one(UsageView).refresh_data)
         else:
             switcher.current = "view-generic"
             self.query_one("#view-generic", Static).update(env.placeholder(key, label))
