@@ -21,6 +21,7 @@ from rich import box
 from rich.table import Table as RichTable
 
 from textual.app import App, ComposeResult
+from textual import work
 from textual.containers import Horizontal, Vertical, Container, VerticalScroll
 from textual.message import Message
 from textual.reactive import reactive
@@ -31,8 +32,10 @@ from textual.widgets import (
 
 try:                       # works whether run as `python gui/app.py` or `python -m gui.app`
     import gui_env as env
+    import runner
 except ModuleNotFoundError:
     from gui import gui_env as env
+    from gui import runner
 
 
 def equal_slots(total: int, n: int, gap: int, minimum: int) -> int:
@@ -254,8 +257,14 @@ def browser_root() -> str:
 
 
 def default_scan_dir() -> Path:
-    """jobs/scan_<today> — where the pipeline reads/writes by default."""
-    return project_root() / env.FILE_BROWSER_ROOT / datetime.now().strftime(env.SCAN_DIR_FMT)
+    """The scan folder the defaults point at: today's jobs/scan_<date> if it exists,
+    otherwise the most recent existing scan (so the D button targets real data)."""
+    base = project_root() / env.FILE_BROWSER_ROOT
+    today = base / datetime.now().strftime(env.SCAN_DIR_FMT)
+    if today.exists():
+        return today
+    scans = sorted(base.glob("scan_*")) if base.exists() else []
+    return scans[-1] if scans else today
 
 
 def col_label(key: str) -> str:
@@ -563,6 +572,92 @@ class ModelView(VerticalScroll):
 # ─────────────────────────────────────────────────────────────────────────────
 # Pass A view
 # ─────────────────────────────────────────────────────────────────────────────
+class RunnableView:
+    """Shared live-run behaviour for the Pass A / Pass B / Score views.
+
+    Each view has widgets named <PREFIX>-run-status / -job / -prompt / -output plus the
+    progress bar and cards, so one implementation drives all three."""
+
+    PREFIX = ""
+    PASS_KEY = ""
+    _run_total = 0
+    _run_kept = 0
+    _run_dropped = 0
+    _stream_buf = ""
+
+    def _w(self, suffix: str) -> Static:
+        return self.query_one(f"#{self.PREFIX}-{suffix}", Static)
+
+    def apply_event(self, evt: dict) -> None:
+        kind = evt.get("type")
+        if kind == "start":
+            self._run_total = evt["total"] or 1
+            self._run_kept = self._run_dropped = 0
+            self._set_status("running", f"running · {evt['total']} jobs · {evt['model']}")
+            self._set_progress(0)
+        elif kind == "job":
+            self._stream_buf = ""
+            try:
+                self._w("run-job").update(
+                    f"[b]{evt['jobReqId']}[/b] · {evt['title']}  "
+                    f"[dim]({evt['index']}/{self._run_total})[/dim]")
+            except Exception:
+                pass
+            prompt = evt["prompt"]
+            self._w("run-prompt").update(prompt[-env.RUN_PROMPT_CHARS:])
+            self._w("run-output").update("")
+        elif kind == "token":
+            self._stream_buf += evt["text"]
+            self._w("run-output").update(self._stream_buf[-env.RUN_OUTPUT_CHARS:])
+        elif kind == "result":
+            if evt["kept"]:
+                self._run_kept += 1
+            else:
+                self._run_dropped += 1
+            done = self._run_kept + self._run_dropped
+            self._set_progress(int(round(done / self._run_total * 100)))
+            self._set_counts(self._run_kept, self._run_dropped, evt.get("tps"))
+            mark = "✓" if evt["kept"] else "✗"
+            color = env.PASSA_IN_COLOR if evt["kept"] else env.PASSA_OUT_COLOR
+            self._w("run-status").update(
+                f"[{color}]{mark}[/] {evt['jobReqId']} · {evt['detail']}  "
+                f"[dim]{done}/{self._run_total}[/dim]")
+        elif kind == "done":
+            self._set_status("done", f"done · {evt['kept']} kept · {evt['dropped']} dropped")
+            self.refresh_data()
+        elif kind == "error":
+            self._set_status("error", f"error · {evt['message']}")
+
+    def _set_status(self, state: str, text: str) -> None:
+        pill = self._w("status")
+        pill.update(f" {state} ")
+        bg, fg = env.PASSA_STATUS.get(state, env.PASSA_STATUS["idle"])
+        pill.styles.background = bg
+        pill.styles.color = fg
+        self._w("run-status").update(text)
+
+    def _set_progress(self, pct: int) -> None:
+        self._pct = pct
+        self._w("progress-count").update(f"{self._run_kept + self._run_dropped} / "
+                                         f"{self._run_total} · {pct}%")
+        self._draw_bars()
+
+    def _set_counts(self, kept: int, dropped: int, tps) -> None:
+        try:
+            self._w("card-in-val").update(str(kept))
+            self._w("card-out-val").update(str(dropped))
+        except Exception:
+            pass
+        if tps:
+            for sfx in ("card-tok-val",):
+                try:
+                    self._w(sfx).update(f"{tps:.0f}")
+                except Exception:
+                    pass
+        self._in, self._out = kept, dropped
+        self._draw_bars()
+
+
 def bar_markup(n: int, peak: int, color: str) -> str:
     """A block-char bar with a dim dotted track — the 'hackerish' meter look."""
     w = env.PASSA_GATE_BAR_WIDTH
@@ -579,7 +674,9 @@ def _pa_metric(label: str, value: str, value_cls: str, cid: str) -> Container:
     )
 
 
-class PassAView(VerticalScroll):
+class PassAView(RunnableView, VerticalScroll):
+    PREFIX = "pa"
+    PASS_KEY = "passA"
     _pct = 0
     _in = 0
     _out = 0
@@ -734,7 +831,9 @@ class PassAView(VerticalScroll):
         self.query_one("#pa-table-all", Static).update(t)
 
 
-class PassBView(VerticalScroll):
+class PassBView(RunnableView, VerticalScroll):
+    PREFIX = "pb"
+    PASS_KEY = "passB"
     """Evidence-coverage view. Mirrors Pass A, but the story is coverage, not gates:
     how much of each job's REQUIRED list the profile actually evidences."""
 
@@ -775,6 +874,7 @@ class PassBView(VerticalScroll):
             with Horizontal(id="pb-run-head"):
                 yield Button(env.PASSB_RUN_BTN_LABEL, id="pb-run-btn")
                 yield Static("idle · press Run to start", id="pb-run-status")
+            yield Static("", id="pb-run-job")
             yield Static("prompt sent", classes="pa-subtle")
             yield Static(env.PASSB_RUN_IDLE_PROMPT, id="pb-run-prompt", classes="pa-mono")
             yield Static("model output", classes="pa-subtle")
@@ -920,7 +1020,9 @@ class PassBView(VerticalScroll):
         self.query_one("#pb-table-all", Static).update(t)
 
 
-class ScoreView(VerticalScroll):
+class ScoreView(RunnableView, VerticalScroll):
+    PREFIX = "sc"
+    PASS_KEY = "score"
     """Final scoring view: tier mix, fit distribution, and the ranked shortlist."""
 
     _pct = 0
@@ -960,6 +1062,7 @@ class ScoreView(VerticalScroll):
             with Horizontal(id="sc-run-head"):
                 yield Button(env.SCORE_RUN_BTN_LABEL, id="sc-run-btn")
                 yield Static("idle · press Run to start", id="sc-run-status")
+            yield Static("", id="sc-run-job")
             yield Static("prompt sent", classes="pa-subtle")
             yield Static(env.SCORE_RUN_IDLE_PROMPT, id="sc-run-prompt", classes="pa-mono")
             yield Static("model output", classes="pa-subtle")
@@ -1182,6 +1285,8 @@ class ApplaiGUI(App):
     ]
 
     selected = reactive(0)
+    _pass_running = False
+    _pass_cancel = False
 
     def compose(self) -> ComposeResult:
         with Horizontal():
@@ -1248,11 +1353,54 @@ class ApplaiGUI(App):
         self.push_screen(FileBrowserModal(browser_root(), title, mode, default_name), closed)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        run_labels = {"pa-run-btn": "Pass A", "pb-run-btn": "Pass B", "sc-run-btn": "Score"}
-        if event.button.id in run_labels:
-            which = run_labels[event.button.id]
-            self.notify(f"{which} run wiring comes next — live progress will stream here.",
-                        title=f"Run {which}", timeout=4)
+        views = {"pa-run-btn": PassAView, "pb-run-btn": PassBView, "sc-run-btn": ScoreView}
+        cls = views.get(event.button.id or "")
+        if cls is None:
+            return
+        view = self.query_one(cls)
+        if self._pass_running:
+            self._pass_cancel = True
+            self.notify("Stopping after the current job…", title="Cancel", timeout=3)
+            return
+        self._start_pass(view)
+
+    def _resolved_path(self, col: str, field: str) -> str | None:
+        """The path chosen for this (column, field), or the date-based default."""
+        for cell in self.query(AssignCell):
+            if cell.col_key == col and cell.field_key == field and cell._path:
+                return cell._path
+        name = env.ASSIGN_DEFAULTS.get(col, {}).get(field)
+        return str(default_scan_dir() / name) if name else None
+
+    def _resolved_model(self, col: str) -> str:
+        for cell in self.query(AssignCell):
+            if cell.col_key == col and cell.field_key == "model" and "chosen" in cell.classes:
+                return str(cell.render())
+        return env.ASSIGN_DEFAULTS.get(col, {}).get("model", "")
+
+    def _start_pass(self, view) -> None:
+        col = view.PASS_KEY
+        in_p = self._resolved_path(col, "input")
+        out_p = self._resolved_path(col, "output")
+        model = self._resolved_model(col)
+        if not in_p or not out_p or not model:
+            self.notify("Set model, input and output first (or press D).",
+                        title="Missing config", severity="warning", timeout=5)
+            return
+        self._pass_running = True
+        self._pass_cancel = False
+        self._run_worker(view, col, in_p, out_p, model)
+
+    @work(thread=True, exclusive=True)
+    def _run_worker(self, view, pass_key: str, in_p: str, out_p: str, model: str) -> None:
+        """Drive the runner on a thread; marshal every event back onto the UI thread."""
+        try:
+            for evt in runner.run_pass(pass_key, in_p, out_p, model,
+                                       cancel=lambda: self._pass_cancel):
+                self.call_from_thread(view.apply_event, evt)
+        finally:
+            self._pass_running = False
+            self._pass_cancel = False
 
     def on_dbutton_pressed(self, message: DButton.Pressed) -> None:
         defaults = env.ASSIGN_DEFAULTS.get(message.key)

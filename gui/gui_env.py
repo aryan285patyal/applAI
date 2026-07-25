@@ -382,3 +382,7 @@ SCORE_FIT_BAR_WIDTH = 10                # inline mini-bar next to each fit numbe
 SCORE_RESULTS_COLS = ["#", "ReqId", "Title", "Tier", "Fit", "In", "Out"]
 SCORE_RESULTS_TABLE_TITLE = "ranked shortlist"
 SCORE_TOP_N_HIGHLIGHT = 3               # rows above this rank get a bold marker
+
+# ── Live run panel (streaming) ───────────────────────────────────────────────
+RUN_PROMPT_CHARS = 600                  # tail of the prompt shown in the run panel
+RUN_OUTPUT_CHARS = 600                  # tail of the streamed model output shown
