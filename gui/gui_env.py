@@ -386,3 +386,21 @@ SCORE_TOP_N_HIGHLIGHT = 3               # rows above this rank get a bold marker
 # ── Live run panel (streaming) ───────────────────────────────────────────────
 RUN_PROMPT_CHARS = 600                  # tail of the prompt shown in the run panel
 RUN_OUTPUT_CHARS = 600                  # tail of the streamed model output shown
+
+# ── Live-run affordances: scrollable run panel, spinner, live row colors ─────
+RUN_PANEL_HEIGHT = 12                   # rows of the scrollable prompt/output area
+RUN_FOLLOW_SLACK = 1                    # treat "within N rows of the bottom" as pinned
+
+SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"          # revolving marker for whatever is processing now
+SPINNER_INTERVAL = 0.12                 # seconds per frame
+MARK_DONE = "✓"
+MARK_FAIL = "✗"
+MARK_PENDING = "·"
+
+# Whole-row styles for the live results tables (Rich "fg on bg" strings).
+# Text is deliberately high-contrast against each fill.
+ROW_PENDING_STYLE = BASE00                      # not scanned yet
+ROW_RUNNING_STYLE = f"bold {BASE3} on {BLUE}"   # currently being processed
+ROW_IN_STYLE = f"bold {BASE03} on {GREEN}"      # filtered in
+ROW_OUT_STYLE = f"bold {BASE3} on {RED}"        # filtered out
+ROW_MID_STYLE = f"bold {BASE03} on {YELLOW}"    # middling coverage / fit

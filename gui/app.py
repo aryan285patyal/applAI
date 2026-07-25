@@ -230,6 +230,15 @@ def build_css() -> str:
     #pa-run-btn, #pb-run-btn, #sc-run-btn {{ min-width: 18; margin-right: 2; background: {env.PASSA_RUN_BTN_BG}; color: {env.PASSA_RUN_BTN_TEXT}; }}
     #pa-run-status, #pb-run-status, #sc-run-status {{ width: 1fr; content-align: left middle; color: {env.MAIN_TEXT}; }}
     .pa-mono {{ width: 100%; height: auto; background: {env.PASSA_RUN_MONO_BG}; color: {env.PASSA_RUN_MONO_TEXT}; padding: 0 1; margin-bottom: 1; }}
+    .run-scroll {{
+        width: 100%; height: {env.RUN_PANEL_HEIGHT};
+        overflow-x: hidden;
+        scrollbar-size-vertical: 1;
+        scrollbar-background: {env.PASSA_SECTION_BG};
+        scrollbar-color: {env.PASSA_SECTION_BORDER};
+        scrollbar-color-hover: {env.PASSA_TITLE_COLOR};
+        scrollbar-color-active: {env.PASSA_TITLE_COLOR};
+    }}
 
     .pa-table {{
         width: 100%; height: auto;   /* full table; the page scrolls */
@@ -584,32 +593,105 @@ class RunnableView:
     _run_kept = 0
     _run_dropped = 0
     _stream_buf = ""
+    _live: dict | None = None          # jobReqId -> {"state","detail","index"} during a run
+    _live_order: list | None = None
+    _current_jid = ""
+    _spin_i = 0
+    _spin_timer = None
 
     def _w(self, suffix: str) -> Static:
         return self.query_one(f"#{self.PREFIX}-{suffix}", Static)
 
+    # ── spinner ──────────────────────────────────────────────────────────────
+    @property
+    def spin(self) -> str:
+        return env.SPINNER_FRAMES[self._spin_i % len(env.SPINNER_FRAMES)]
+
+    def _start_spinner(self) -> None:
+        if self._spin_timer is None:
+            self._spin_timer = self.set_interval(env.SPINNER_INTERVAL, self._tick_spinner)
+
+    def _stop_spinner(self) -> None:
+        if self._spin_timer is not None:
+            self._spin_timer.stop()
+            self._spin_timer = None
+
+    def _tick_spinner(self) -> None:
+        self._spin_i += 1
+        self._paint_current_job()
+        self.render_live_results()
+
+    def _paint_current_job(self, done: bool = False) -> None:
+        if not self._current_jid:
+            return
+        entry = (self._live or {}).get(self._current_jid, {})
+        mark = env.MARK_DONE if done else self.spin
+        color = env.PASSA_IN_COLOR if done else env.MAIN_ACCENT
+        try:
+            self._w("run-job").update(
+                f"[{color}]{mark}[/] [b]{self._current_jid}[/b] · {entry.get('title','')}  "
+                f"[dim]({entry.get('index','?')}/{self._run_total})[/dim]")
+        except Exception:
+            pass
+
+    # ── auto-following scroll (pins to newest, detaches if the user scrolls up) ──
+    def _run_scroll(self):
+        try:
+            return self.query_one(f"#{self.PREFIX}-run-scroll")
+        except Exception:
+            return None
+
+    def _follow_scroll(self, write) -> None:
+        """Run `write`, keeping the run panel pinned to the bottom only if it already was."""
+        sc = self._run_scroll()
+        pinned = True
+        if sc is not None:
+            pinned = sc.scroll_y >= sc.max_scroll_y - env.RUN_FOLLOW_SLACK
+        write()
+        if sc is not None and pinned:
+            self.call_after_refresh(lambda: sc.scroll_end(animate=False))
+
+    # ── events ───────────────────────────────────────────────────────────────
     def apply_event(self, evt: dict) -> None:
         kind = evt.get("type")
         if kind == "start":
             self._run_total = evt["total"] or 1
             self._run_kept = self._run_dropped = 0
-            self._set_status("running", f"running · {evt['total']} jobs · {evt['model']}")
+            self._live = {}
+            self._live_order = []
+            self._current_jid = ""
+            self._set_status("running", f"{self.spin} running · {evt['total']} jobs · {evt['model']}")
             self._set_progress(0)
+            self._start_spinner()
+            self.render_live_results()
         elif kind == "job":
             self._stream_buf = ""
-            try:
-                self._w("run-job").update(
-                    f"[b]{evt['jobReqId']}[/b] · {evt['title']}  "
-                    f"[dim]({evt['index']}/{self._run_total})[/dim]")
-            except Exception:
-                pass
-            prompt = evt["prompt"]
-            self._w("run-prompt").update(prompt[-env.RUN_PROMPT_CHARS:])
-            self._w("run-output").update("")
+            jid = evt["jobReqId"]
+            self._current_jid = jid
+            if self._live is None:
+                self._live, self._live_order = {}, []
+            if jid not in self._live:
+                self._live_order.append(jid)
+            self._live[jid] = {"state": "running", "detail": "", "index": evt["index"],
+                               "title": evt.get("title", "")}
+            self._paint_current_job()
+            self._follow_scroll(lambda: (
+                self._w("run-prompt").update(evt["prompt"][-env.RUN_PROMPT_CHARS:]),
+                self._w("run-output").update(""),
+            ))
+            self.render_live_results()
         elif kind == "token":
             self._stream_buf += evt["text"]
-            self._w("run-output").update(self._stream_buf[-env.RUN_OUTPUT_CHARS:])
+            self._follow_scroll(
+                lambda: self._w("run-output").update(self._stream_buf[-env.RUN_OUTPUT_CHARS:]))
         elif kind == "result":
+            jid = evt["jobReqId"]
+            if self._live is not None:
+                if jid not in self._live:
+                    self._live_order.append(jid)
+                    self._live[jid] = {"index": evt["index"], "title": ""}
+                self._live[jid].update({"state": "in" if evt["kept"] else "out",
+                                        "detail": evt.get("detail", "")})
             if evt["kept"]:
                 self._run_kept += 1
             else:
@@ -617,16 +699,50 @@ class RunnableView:
             done = self._run_kept + self._run_dropped
             self._set_progress(int(round(done / self._run_total * 100)))
             self._set_counts(self._run_kept, self._run_dropped, evt.get("tps"))
-            mark = "✓" if evt["kept"] else "✗"
+            self._paint_current_job(done=True)
+            mark = env.MARK_DONE if evt["kept"] else env.MARK_FAIL
             color = env.PASSA_IN_COLOR if evt["kept"] else env.PASSA_OUT_COLOR
             self._w("run-status").update(
-                f"[{color}]{mark}[/] {evt['jobReqId']} · {evt['detail']}  "
+                f"[{color}]{mark}[/] {jid} · {evt['detail']}  "
                 f"[dim]{done}/{self._run_total}[/dim]")
+            self.render_live_results()
         elif kind == "done":
-            self._set_status("done", f"done · {evt['kept']} kept · {evt['dropped']} dropped")
+            self._stop_spinner()
+            self._current_jid = ""
+            self._set_status("done",
+                             f"[{env.PASSA_IN_COLOR}]{env.MARK_DONE}[/] done · "
+                             f"{evt['kept']} kept · {evt['dropped']} dropped")
+            self._live = self._live_order = None
             self.refresh_data()
         elif kind == "error":
-            self._set_status("error", f"error · {evt['message']}")
+            self._stop_spinner()
+            self._set_status("error", f"[{env.PASSA_OUT_COLOR}]{env.MARK_FAIL}[/] error · {evt['message']}")
+
+    def render_live_results(self) -> None:
+        """Redraw the results table from live run state. Views override _fill_live."""
+        if self._live is None:
+            return
+        try:
+            self._fill_live()
+        except Exception:
+            pass
+
+    def _fill_live(self) -> None:      # overridden per view
+        pass
+
+    def _live_row_style(self, state: str) -> str:
+        return {"running": env.ROW_RUNNING_STYLE,
+                "in": env.ROW_IN_STYLE,
+                "out": env.ROW_OUT_STYLE}.get(state, env.ROW_PENDING_STYLE)
+
+    def _live_mark(self, state: str) -> str:
+        if state == "running":
+            return self.spin
+        if state == "in":
+            return env.MARK_DONE
+        if state == "out":
+            return env.MARK_FAIL
+        return env.MARK_PENDING
 
     def _set_status(self, state: str, text: str) -> None:
         pill = self._w("status")
@@ -715,10 +831,11 @@ class PassAView(RunnableView, VerticalScroll):
                 yield Button(env.PASSA_RUN_BTN_LABEL, id="pa-run-btn")
                 yield Static("idle · press Run to start", id="pa-run-status")
             yield Static("", id="pa-run-job")
-            yield Static("prompt sent", classes="pa-subtle")
-            yield Static(env.PASSA_RUN_IDLE_PROMPT, id="pa-run-prompt", classes="pa-mono")
-            yield Static("model output", classes="pa-subtle")
-            yield Static(env.PASSA_RUN_IDLE_OUTPUT, id="pa-run-output", classes="pa-mono")
+            with VerticalScroll(id="pa-run-scroll", classes="run-scroll"):
+                yield Static("prompt sent", classes="pa-subtle")
+                yield Static(env.PASSA_RUN_IDLE_PROMPT, id="pa-run-prompt", classes="pa-mono")
+                yield Static("model output", classes="pa-subtle")
+                yield Static(env.PASSA_RUN_IDLE_OUTPUT, id="pa-run-output", classes="pa-mono")
 
         with Container(id="pa-results", classes="passa-section"):
             yield Static("", id="pa-table-all", classes="pa-table")
@@ -826,8 +943,39 @@ class PassAView(RunnableView, VerticalScroll):
             if jid in rejected:
                 r = rejected[jid]
                 out_f = [(r.get("detail") or "").strip() or r.get("rejectedBy", "rejected")]
-            t.add_row(jid, title, sep.join(in_f), sep.join(out_f))
+            style = env.ROW_IN_STYLE if jid in passed else (
+                env.ROW_OUT_STYLE if jid in rejected else env.ROW_PENDING_STYLE)
+            mark = env.MARK_DONE if jid in passed else (
+                env.MARK_FAIL if jid in rejected else env.MARK_PENDING)
+            t.add_row(f"{mark} {jid}", title, sep.join(in_f), sep.join(out_f), style=style)
 
+        self.query_one("#pa-table-all", Static).update(t)
+
+    def _fill_live(self) -> None:
+        """Live table during a run: blue while a job is being scanned, then green / red."""
+        tw = env.PASSA_RESULTS_TITLE_WIDTH
+        pending = [j for j in load_passa_data()["to_scan"]]
+        order = self._live_order or []
+        seen = set(order)
+        t = ruled_table(env.PASSA_RESULTS_COLS,
+                        [env.PASSA_RESULTS_ID_COLOR, env.PASSA_RESULTS_TITLE_COLOR,
+                         env.PASSA_RESULTS_IN_COLOR, env.PASSA_RESULTS_OUT_COLOR],
+                        env.PASSA_RESULTS_GRID_COLOR, env.PASSA_RESULTS_HEADER_COLOR,
+                        f"{env.PASSA_RESULTS_TABLE_TITLE} — live")
+        for jid in order:
+            e = self._live[jid]
+            state = e.get("state", "running")
+            detail = e.get("detail", "")
+            t.add_row(f"{self._live_mark(state)} {jid}", (e.get("title", "") or "")[:tw],
+                      detail if state == "in" else ("scanning…" if state == "running" else ""),
+                      detail if state == "out" else "",
+                      style=self._live_row_style(state))
+        for j in pending:
+            jid = j.get("jobReqId", "")
+            if jid in seen:
+                continue
+            t.add_row(f"{env.MARK_PENDING} {jid}", (j.get("title", "") or "")[:tw], "", "",
+                      style=env.ROW_PENDING_STYLE)
         self.query_one("#pa-table-all", Static).update(t)
 
 
@@ -875,10 +1023,11 @@ class PassBView(RunnableView, VerticalScroll):
                 yield Button(env.PASSB_RUN_BTN_LABEL, id="pb-run-btn")
                 yield Static("idle · press Run to start", id="pb-run-status")
             yield Static("", id="pb-run-job")
-            yield Static("prompt sent", classes="pa-subtle")
-            yield Static(env.PASSB_RUN_IDLE_PROMPT, id="pb-run-prompt", classes="pa-mono")
-            yield Static("model output", classes="pa-subtle")
-            yield Static(env.PASSB_RUN_IDLE_OUTPUT, id="pb-run-output", classes="pa-mono")
+            with VerticalScroll(id="pb-run-scroll", classes="run-scroll"):
+                yield Static("prompt sent", classes="pa-subtle")
+                yield Static(env.PASSB_RUN_IDLE_PROMPT, id="pb-run-prompt", classes="pa-mono")
+                yield Static("model output", classes="pa-subtle")
+                yield Static(env.PASSB_RUN_IDLE_OUTPUT, id="pb-run-output", classes="pa-mono")
 
         with Container(id="pb-results", classes="passa-section"):
             yield Static("", id="pb-table-all", classes="pa-table")
@@ -1015,8 +1164,59 @@ class PassBView(RunnableView, VerticalScroll):
                 out_f.append((rec.get("detail") or "").strip() or "below coverage threshold")
             if miss:
                 (out_f if jid in rejected else out_f).append(f"missing: {sep.join(miss[:3])}")
-            t.add_row(jid, title, cov_cell, sep.join(in_f), sep.join(out_f))
+            scanned = jid in passed or jid in rejected
+            style = self._cov_row_style(cov) if scanned else env.ROW_PENDING_STYLE
+            mark = env.MARK_DONE if scanned else env.MARK_PENDING
+            t.add_row(f"{mark} {jid}", title, cov_txt, sep.join(in_f), sep.join(out_f),
+                      style=style)
 
+        self.query_one("#pb-table-all", Static).update(t)
+
+    def _cov_row_style(self, cov) -> str:
+        """Whole-row colour by coverage band: green / yellow / red."""
+        if not isinstance(cov, (int, float)):
+            return env.ROW_PENDING_STYLE
+        if cov >= env.PASSB_COV_HIGH:
+            return env.ROW_IN_STYLE
+        if cov >= env.PASSB_COV_MID:
+            return env.ROW_MID_STYLE
+        return env.ROW_OUT_STYLE
+
+    def _fill_live(self) -> None:
+        """Live table during a run: blue while scanning, then coloured by coverage band."""
+        tw = env.PASSA_RESULTS_TITLE_WIDTH
+        pending = load_passb_data()["to_scan"]
+        order = self._live_order or []
+        seen = set(order)
+        t = ruled_table(env.PASSB_RESULTS_COLS,
+                        [env.PASSA_RESULTS_ID_COLOR, env.PASSA_RESULTS_TITLE_COLOR,
+                         env.PASSA_RESULTS_ID_COLOR,
+                         env.PASSA_RESULTS_IN_COLOR, env.PASSA_RESULTS_OUT_COLOR],
+                        env.PASSA_RESULTS_GRID_COLOR, env.PASSA_RESULTS_HEADER_COLOR,
+                        f"{env.PASSB_RESULTS_TABLE_TITLE} — live")
+        for jid in order:
+            e = self._live[jid]
+            state = e.get("state", "running")
+            detail = e.get("detail", "")           # "coverage 0.42"
+            cov = None
+            if detail.startswith("coverage "):
+                try:
+                    cov = float(detail.split()[-1])
+                except ValueError:
+                    cov = None
+            if state == "running":
+                style, cov_txt = env.ROW_RUNNING_STYLE, "…"
+            else:
+                style = self._cov_row_style(cov)
+                cov_txt = "—" if cov is None else f"{cov:.2f}"
+            t.add_row(f"{self._live_mark(state)} {jid}", (e.get("title", "") or "")[:tw], cov_txt,
+                      "scanning…" if state == "running" else detail, "", style=style)
+        for j in pending:
+            jid = j.get("jobReqId", "")
+            if jid in seen:
+                continue
+            t.add_row(f"{env.MARK_PENDING} {jid}", (j.get("title", "") or "")[:tw], "", "", "",
+                      style=env.ROW_PENDING_STYLE)
         self.query_one("#pb-table-all", Static).update(t)
 
 
@@ -1063,10 +1263,11 @@ class ScoreView(RunnableView, VerticalScroll):
                 yield Button(env.SCORE_RUN_BTN_LABEL, id="sc-run-btn")
                 yield Static("idle · press Run to start", id="sc-run-status")
             yield Static("", id="sc-run-job")
-            yield Static("prompt sent", classes="pa-subtle")
-            yield Static(env.SCORE_RUN_IDLE_PROMPT, id="sc-run-prompt", classes="pa-mono")
-            yield Static("model output", classes="pa-subtle")
-            yield Static(env.SCORE_RUN_IDLE_OUTPUT, id="sc-run-output", classes="pa-mono")
+            with VerticalScroll(id="sc-run-scroll", classes="run-scroll"):
+                yield Static("prompt sent", classes="pa-subtle")
+                yield Static(env.SCORE_RUN_IDLE_PROMPT, id="sc-run-prompt", classes="pa-mono")
+                yield Static("model output", classes="pa-subtle")
+                yield Static(env.SCORE_RUN_IDLE_OUTPUT, id="sc-run-output", classes="pa-mono")
 
         with Container(id="sc-results", classes="passa-section"):
             yield Static("", id="sc-table-all", classes="pa-table")
@@ -1190,18 +1391,70 @@ class ScoreView(RunnableView, VerticalScroll):
             rank = f"[b]{i}[/b]" if i <= env.SCORE_TOP_N_HIGHLIGHT else str(i)
             t.add_row(
                 rank,
-                j.get("jobReqId", ""),
+                f"{env.MARK_DONE} {j.get('jobReqId', '')}",
                 (j.get("title", "") or "")[:tw],
                 f"[{tcolor}]{tier if tier is not None else '—'}[/]",
                 self._fit_cell(j.get("fitScore")),
                 sep.join((j.get("matchedSkills") or [])[:4]),
                 sep.join((j.get("missingSkills") or [])[:4]),
+                style=self._fit_row_style(j.get("fitScore")),
             )
 
         for u in d["unscored"]:
-            t.add_row("—", u.get("jobReqId", ""), (u.get("title", "") or "")[:tw],
-                      "—", "—", "", u.get("reason", "unscored"))
+            t.add_row("—", f"{env.MARK_FAIL} {u.get('jobReqId','')}",
+                      (u.get("title", "") or "")[:tw], "—", "—", "",
+                      u.get("reason", "unscored"), style=env.ROW_OUT_STYLE)
 
+        self.query_one("#sc-table-all", Static).update(t)
+
+    def _fit_row_style(self, fit) -> str:
+        if not isinstance(fit, (int, float)):
+            return env.ROW_PENDING_STYLE
+        if fit >= env.SCORE_FIT_HIGH:
+            return env.ROW_IN_STYLE
+        if fit >= env.SCORE_FIT_MID:
+            return env.ROW_MID_STYLE
+        return env.ROW_OUT_STYLE
+
+    def _fill_live(self) -> None:
+        """Live table during a run: blue while scoring, then coloured by fit band."""
+        tw = env.PASSA_RESULTS_TITLE_WIDTH
+        pending = load_score_data()["to_scan"]
+        order = self._live_order or []
+        seen = set(order)
+        t = ruled_table(env.SCORE_RESULTS_COLS,
+                        [env.PASSA_RESULTS_ID_COLOR, env.PASSA_RESULTS_ID_COLOR,
+                         env.PASSA_RESULTS_TITLE_COLOR, env.PASSA_RESULTS_ID_COLOR,
+                         env.PASSA_RESULTS_ID_COLOR,
+                         env.PASSA_RESULTS_IN_COLOR, env.PASSA_RESULTS_OUT_COLOR],
+                        env.PASSA_RESULTS_GRID_COLOR, env.PASSA_RESULTS_HEADER_COLOR,
+                        f"{env.SCORE_RESULTS_TABLE_TITLE} — live")
+        for i, jid in enumerate(order, start=1):
+            e = self._live[jid]
+            state = e.get("state", "running")
+            detail = e.get("detail", "")           # "tier 3 · fit 40"
+            tier = fit = None
+            if "fit" in detail:
+                try:
+                    tier = int(detail.split("tier ")[1].split(" ")[0])
+                    fit = int(detail.split("fit ")[1])
+                except Exception:
+                    pass
+            if state == "running":
+                style = env.ROW_RUNNING_STYLE
+                tier_txt, fit_txt = "…", "scoring…"
+            else:
+                style = self._fit_row_style(fit)
+                tier_txt = "—" if tier is None else str(tier)
+                fit_txt = "—" if fit is None else str(fit)
+            t.add_row(str(i), f"{self._live_mark(state)} {jid}",
+                      (e.get("title", "") or "")[:tw], tier_txt, fit_txt, "", "", style=style)
+        for j in pending:
+            jid = j.get("jobReqId", "")
+            if jid in seen:
+                continue
+            t.add_row("—", f"{env.MARK_PENDING} {jid}", (j.get("title", "") or "")[:tw],
+                      "", "", "", "", style=env.ROW_PENDING_STYLE)
         self.query_one("#sc-table-all", Static).update(t)
 
 
