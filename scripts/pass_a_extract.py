@@ -18,12 +18,12 @@ Run:  uv run python scripts/pass_a_extract.py jobs/scan_2026-07-22
 
 from datetime import datetime
 import json
-from pathlib import Path
 import sys
 
 from pydantic import BaseModel
 
-import llm  # scripts/llm.py (run with cwd = project root)
+import llm  # scripts/llm.py
+import paths  # project files resolved from the repo root, not the cwd
 from progress import banner, Bar
 
 
@@ -88,8 +88,8 @@ def gate_check(requirements, facts):
 
 
 def main(scan_folder):
-    scan = Path(scan_folder)
-    facts = json.loads(Path("config/candidate_facts.json").read_text())
+    scan = paths.resolve_scan(scan_folder)
+    facts = json.loads(paths.CANDIDATE_FACTS.read_text())
     jobs = json.loads((scan / "filter_script_passed_jobs.json").read_text())["jobs"]
     jds = json.loads((scan / "all_job_descriptions.json").read_text())
 

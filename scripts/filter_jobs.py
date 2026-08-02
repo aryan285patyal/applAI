@@ -1,7 +1,8 @@
 from datetime import datetime
 import json
-from pathlib import Path
 import sys
+
+import paths
 
 def parse_date(s):
     if not s:
@@ -14,8 +15,8 @@ def parse_date(s):
     return None
 
 def main(scan_folder):
-    scan = Path(scan_folder)
-    filters = json.loads(Path("config/filters.json").read_text())
+    scan = paths.resolve_scan(scan_folder)
+    filters = json.loads(paths.FILTERS.read_text())
     data = json.loads((scan / "all_jobs.json").read_text())
 
     survivors, rejects = [], []

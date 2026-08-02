@@ -13,12 +13,12 @@ Run:  uv run python scripts/score_jobs.py jobs/scan_2026-07-22
 
 from datetime import datetime
 import json
-from pathlib import Path
 import sys
 
 from pydantic import BaseModel
 
 import llm
+import paths  # project files resolved from the repo root, not the cwd
 from progress import banner, Bar
 
 
@@ -63,8 +63,8 @@ def score_mock(job):
 
 
 def main(scan_folder):
-    scan = Path(scan_folder)
-    profile = Path("myProfile.md").read_text(encoding="utf-8")
+    scan = paths.resolve_scan(scan_folder)
+    profile = paths.PROFILE.read_text(encoding="utf-8")
     jobs = json.loads((scan / "filter_B_passed_jobs.json").read_text())["jobs"]
 
     model = "MOCK" if llm.MOCK else llm.SCORE_MODEL

@@ -17,12 +17,12 @@ Run:  uv run python scripts/pass_b_coverage.py jobs/scan_2026-07-22
 
 from datetime import datetime
 import json
-from pathlib import Path
 import sys
 
 from pydantic import BaseModel
 
 import llm
+import paths  # project files resolved from the repo root, not the cwd
 from progress import banner, Bar
 
 
@@ -72,9 +72,9 @@ def required_coverage(requirements, report):
 
 
 def main(scan_folder):
-    scan = Path(scan_folder)
-    profile = Path("myProfile.md").read_text(encoding="utf-8")
-    filters = json.loads(Path("config/filters.json").read_text())
+    scan = paths.resolve_scan(scan_folder)
+    profile = paths.PROFILE.read_text(encoding="utf-8")
+    filters = json.loads(paths.FILTERS.read_text())
     threshold = float(filters.get("minRequiredCoverage", 0.0))
     jobs = json.loads((scan / "filter_A_passed_jobs.json").read_text())["jobs"]
 
