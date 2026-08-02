@@ -22,6 +22,11 @@ Models are chosen from what you have installed (ollama list), and are env-overri
     qwen2.5-coder:7b / :14b are code models — save them for the future resume/cover-letter
     generator, not for scoring.
 
+    BULLET_MODEL   Resume-bullet extraction from myProfile.md (scripts/extract_bullets.py).
+                    default: same as EXTRACT_MODEL — tagging accomplishments into
+                    long/short/skills is the same shape of task as Pass A's requirement
+                    extraction (cheap, structured, no deep judgment needed).
+
 Set PIPELINE_MOCK=1 to let each pass build deterministic stub output instead of calling
 Ollama at all — lets you test the whole file-wiring end to end without a GPU.
 """
@@ -33,6 +38,7 @@ MOCK = bool(os.getenv("PIPELINE_MOCK"))
 EXTRACT_MODEL = os.getenv("EXTRACT_MODEL", "qwen3:30b-a3b-instruct-2507-q4_K_M")
 COVERAGE_MODEL = os.getenv("COVERAGE_MODEL", "gemma4:26b")
 SCORE_MODEL = os.getenv("SCORE_MODEL", "gemma4:26b")
+BULLET_MODEL = os.getenv("BULLET_MODEL", EXTRACT_MODEL)
 
 
 def structured(model, prompt, schema, num_ctx=8192, num_predict=1024, temperature=0.2):

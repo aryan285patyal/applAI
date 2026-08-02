@@ -284,6 +284,140 @@ def _run_score(jobs, out_p, model, profile, cancel):
     yield {"type": "done", "kept": len(scored), "dropped": len(unscored), "output": str(out_p)}
 
 
+# ── Bullets — extraction from myProfile.md (scripts/extract_bullets.py) ─────────────────────
+def run_bullet_pass(profile_path: str, model: str, cancel=None):
+    """Same event contract as run_pass(): start/job/token/result/done/error. One 'job' = one
+    profile chunk (roughly: one project or experience block). Cached chunks (unchanged since
+    the last run) are reported as an instant 'result' with no 'token' events at all."""
+    try:
+        yield from _run_bullets_inner(profile_path, model, cancel)
+    except Exception as e:
+        yield {"type": "error", "message": f"{type(e).__name__}: {e}"}
+
+
+def _run_bullets_inner(profile_path, model, cancel):
+    import extract_bullets as eb
+    import profile_chunks
+
+    profile_p = Path(profile_path)
+    chunks = profile_chunks.load_and_chunk(profile_p)
+
+    checking = eb._read_json(eb.CHECKING_PATH)
+    prev_by_chunk: dict[str, list[dict]] = {}
+    for b in checking.get("bullets", []):
+        prev_by_chunk.setdefault(b["chunkId"], []).append(b)
+    # See scripts/extract_bullets.py::main for why this ledger (not "bullets still pending for
+    # this chunk") is the cache key — a chunk with zero pending bullets left (all confirmed or
+    # crossed out) must still count as processed, not "never seen".
+    prev_chunk_hashes: dict[str, str] = checking.get("chunkHashes", {})
+    confirmed_bullets = eb._read_json(eb.CONFIRMED_PATH).get("bullets", [])
+
+    yield {"type": "start", "total": len(chunks), "model": model,
+           "input": str(profile_p), "output": str(eb.CHECKING_PATH)}
+
+    new_bullets, new_chunk_hashes, cached_n, extracted_n = [], {}, 0, 0
+    for i, chunk in _job_iter(chunks, cancel):
+        prior = prev_by_chunk.get(chunk.chunk_id, [])
+        if prev_chunk_hashes.get(chunk.chunk_id) == chunk.chunk_hash:
+            new_bullets.extend(prior)
+            new_chunk_hashes[chunk.chunk_id] = chunk.chunk_hash
+            cached_n += 1
+            yield {"type": "job", "index": i, "jobReqId": chunk.chunk_id,
+                   "title": chunk.heading, "prompt": "(cached — no model call for this chunk)"}
+            yield {"type": "result", "index": i, "jobReqId": chunk.chunk_id, "ok": True,
+                   "kept": True, "detail": f"{len(prior)} bullets · cached", "tps": None}
+            continue
+
+        prompt = f"{eb.PROMPT}\n\nSECTION: {chunk.heading}\nTEXT:\n{chunk.text}"
+        yield {"type": "job", "index": i, "jobReqId": chunk.chunk_id,
+               "title": chunk.heading, "prompt": prompt}
+
+        raw, tps = "", None
+        mock = ('{"bullets": [{"long": "mock bullet", "short": "mock", "skills": ["mock"], '
+                '"warning": null}]}')
+        for piece, t in _stream_structured(model, prompt,
+                                           eb.ExtractedBullets.model_json_schema(),
+                                           mock_payload=mock):
+            if piece:
+                raw += piece
+                yield {"type": "token", "text": piece}
+            if t:
+                tps = t
+        try:
+            result = eb.ExtractedBullets.model_validate_json(raw)
+        except Exception as e:
+            yield {"type": "result", "index": i, "jobReqId": chunk.chunk_id, "ok": False,
+                   "kept": False, "detail": f"parse error: {str(e)[:60]}", "tps": tps}
+            continue
+
+        for k, cand in enumerate(result.bullets):
+            new_bullets.append({
+                "id": eb._bullet_id(chunk.chunk_id, k, cand.long),
+                "chunkId": chunk.chunk_id, "chunkHash": chunk.chunk_hash,
+                "heading": chunk.heading, "long": cand.long, "short": cand.short,
+                "skills": cand.skills, "status": "pending",
+                "extractedOn": _now(), "model": model,
+            })
+        new_chunk_hashes[chunk.chunk_id] = chunk.chunk_hash
+        extracted_n += 1
+        yield {"type": "result", "index": i, "jobReqId": chunk.chunk_id, "ok": True,
+               "kept": True, "detail": f"{len(result.bullets)} bullets · extracted", "tps": tps}
+
+    chunk_hash_by_id = {c.chunk_id: c.chunk_hash for c in chunks}
+    stale = [b["id"] for b in confirmed_bullets
+             if b.get("chunkId") in chunk_hash_by_id
+             and chunk_hash_by_id[b["chunkId"]] != b.get("chunkHash")]
+
+    eb._write_json(eb.CHECKING_PATH, {
+        "generatedOn": _now(), "model": model,
+        "totalChunks": len(chunks), "cachedChunks": cached_n, "extractedChunks": extracted_n,
+        "bullets": new_bullets, "chunkHashes": new_chunk_hashes, "staleConfirmed": stale,
+    })
+    yield {"type": "done", "kept": len(new_bullets), "dropped": len(stale),
+           "output": str(eb.CHECKING_PATH)}
+
+
+# ── Bullets — single-item actions for the tick / redo / cross buttons ───────────────────────
+# Thin delegation to scripts/extract_bullets.py so the GUI never re-implements this logic.
+def confirm_bullet(bullet_id: str) -> bool:
+    import extract_bullets as eb
+    return eb.confirm_bullet(bullet_id)
+
+
+def remove_bullet(bullet_id: str) -> bool:
+    import extract_bullets as eb
+    return eb.remove_bullet(bullet_id)
+
+
+def regenerate_bullet(bullet_id: str, model: str) -> dict:
+    """Redo mode 1 — full LLM regenerate. Applies the result in place and returns it."""
+    import extract_bullets as eb
+    bullet = eb.get_bullet(bullet_id)
+    if bullet is None:
+        return {}
+    result = eb.regenerate_bullet(bullet, model=model)
+    eb.apply_redo_result(bullet_id, result)
+    return eb.get_bullet(bullet_id) or {}
+
+
+def refine_bullet(bullet_id: str, edited_long: str, edited_short: str, model: str) -> dict:
+    """Redo mode 3 — manual edit sent to the LLM to polish, guardrailed against new facts."""
+    import extract_bullets as eb
+    bullet = eb.get_bullet(bullet_id)
+    if bullet is None:
+        return {}
+    result = eb.refine_bullet(bullet, edited_long, edited_short, model=model)
+    eb.apply_redo_result(bullet_id, result)
+    return eb.get_bullet(bullet_id) or {}
+
+
+def save_manual_edit(bullet_id: str, long_text: str, short_text: str) -> dict:
+    """Redo mode 2 — manual-only edit, no LLM call."""
+    import extract_bullets as eb
+    eb.save_manual_edit(bullet_id, long_text, short_text)
+    return eb.get_bullet(bullet_id) or {}
+
+
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 

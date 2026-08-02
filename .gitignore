@@ -10,6 +10,8 @@ myProfile.md
 config/candidate_facts.json
 IMPROVEMENTS.md
 jobs/
+bullets.json
+bullets_checking.json
 
 # OS / editor cruft
 .DS_Store

@@ -502,6 +502,56 @@ PROFILE_REL_LOW_COLOR = BASE00
 
 
 # ═════════════════════════════════════════════════════════════════════════════
+# BULLETS  (resume-bullet extraction + review, lives inside the MyProfile tab)
+# ═════════════════════════════════════════════════════════════════════════════
+# The run panel reuses the exact CSS treatment of the Pass A/B/Score run panels (see the
+# "#pa-run-head, #pb-run-head, #sc-run-head" -style selector lists in build_css() — "bl" is
+# added to each of those lists) so it only needs a handful of its own label/text tunables here.
+BULLET_MODEL_DEFAULT = "qwen3:30b-a3b-instruct-2507-q4_K_M"   # mirrors llm.BULLET_MODEL default
+
+BULLET_RUN_TITLE = "Extract bullets from myProfile.md"
+BULLET_RUN_BTN_LABEL = "▶  Run extraction"
+BULLET_RUN_IDLE_PROMPT = "(the section text sent to the model streams here while extraction runs)"
+BULLET_RUN_IDLE_OUTPUT = "(candidate long/short bullet + skill tags stream here)"
+
+BULLET_PROGRESS_TITLE = "PROGRESS"
+BULLET_PENDING_TITLE = "BULLETS · pending review"
+BULLET_CONFIRMED_TITLE = "BULLETS · confirmed evidence bank"
+BULLET_EMPTY_PENDING = "No pending bullets — press ▶ Run extraction above."
+BULLET_EMPTY_CONFIRMED = "Nothing confirmed yet — tick a pending bullet below to add it here."
+BULLET_CONFIRMED_NOTE = "Editing a confirmed bullet isn't wired up yet — remove support is planned."
+BULLET_STALE_NOTE = "⚠  source section changed since this bullet was confirmed:"
+
+# Per-row action buttons
+BULLET_TICK_LABEL = "✓"
+BULLET_REDO_LABEL = "↻"
+BULLET_CROSS_LABEL = "✗"
+BULLET_TICK_BG = GREEN
+BULLET_REDO_BG = YELLOW
+BULLET_CROSS_BG = RED
+BULLET_BTN_TEXT = BASE3
+BULLET_BTN_WIDTH = 5
+
+# Redo's inline edit panel — three explicit modes, per your answer covering all three
+BULLET_REGEN_LABEL = "\U0001f504  Regenerate"     # LLM rewrite, ignores current text
+BULLET_SAVE_LABEL = "\U0001f4be  Save edit"       # manual only, no LLM call
+BULLET_REFINE_LABEL = "✨  Refine with AI"    # edited text + source sent to the LLM
+BULLET_CANCEL_EDIT_LABEL = "✕  Cancel"
+BULLET_EDIT_BG = BASE2
+BULLET_EDIT_BORDER = BASE01
+
+# Row styling
+BULLET_ROW_BG = BASE2
+BULLET_ROW_BORDER = BASE00
+BULLET_TEXT_COLOR = BASE01
+BULLET_SKILL_COLOR = CYAN
+BULLET_WARN_COLOR = RED
+BULLET_STALE_COLOR = ORANGE
+BULLET_META_COLOR = BASE00
+BULLET_LIST_HEIGHT = 20                 # scrollable height of the pending-review list
+
+
+# ═════════════════════════════════════════════════════════════════════════════
 # USAGE VIEW  (plain-English explanation of what the app does)
 # ═════════════════════════════════════════════════════════════════════════════
 USAGE_SECTIONS = [

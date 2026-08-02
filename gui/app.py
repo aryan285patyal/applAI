@@ -209,27 +209,27 @@ def build_css() -> str:
     .pa-chip {{ width: 1fr; height: auto; margin-right: 1; }}
     .pa-chip-label {{ color: {env.PASSA_CHIP_LABEL}; }}
     .pa-chip > AssignCell {{ height: 3; }}     /* editable cell — same widget as the model grid */
-    #pa-status, #pb-status, #sc-status {{ width: auto; min-width: 11; content-align: center middle; text-align: center; text-style: bold; }}
+    #pa-status, #pb-status, #sc-status, #bl-status {{ width: auto; min-width: 11; content-align: center middle; text-align: center; text-style: bold; }}
 
     .pa-head {{ width: 100%; height: 1; }}
     .pa-head-label {{ width: 1fr; color: {env.MAIN_TEXT}; }}
     .pa-head-count {{ width: auto; text-align: right; text-style: bold; }}
-    #pa-bar, #pb-bar, #sc-bar {{ width: 100%; height: {env.PASSA_BAR_HEIGHT}; background: {env.PASSA_BAR_TRACK}; margin: 1 0; }}
-    #pa-bar-fill, #pb-bar-fill, #sc-bar-fill {{ height: 100%; width: 0%; background: {env.PASSA_BAR_FILL}; }}
-    #pa-cards, #pb-cards, #sc-cards {{ width: 100%; height: auto; margin-bottom: 1; }}
+    #pa-bar, #pb-bar, #sc-bar, #bl-bar {{ width: 100%; height: {env.PASSA_BAR_HEIGHT}; background: {env.PASSA_BAR_TRACK}; margin: 1 0; }}
+    #pa-bar-fill, #pb-bar-fill, #sc-bar-fill, #bl-bar-fill {{ height: 100%; width: 0%; background: {env.PASSA_BAR_FILL}; }}
+    #pa-cards, #pb-cards, #sc-cards, #bl-cards {{ width: 100%; height: auto; margin-bottom: 1; }}
     .pa-card {{ width: 1fr; height: auto; margin-right: 1; padding: 0 1; background: {env.PASSA_CARD_BG}; }}
     .pa-card-label {{ color: {env.PASSA_CARD_LABEL}; }}
     .pa-card-value {{ text-style: bold; color: {env.PASSA_METRIC_COLOR}; }}
     .pa-card-value.pa-in {{ color: {env.PASSA_IN_COLOR}; }}
     .pa-card-value.pa-out {{ color: {env.PASSA_OUT_COLOR}; }}
     .pa-subtle {{ color: {env.PASSA_CHIP_LABEL}; }}
-    #pa-inout, #pb-inout, #sc-inout {{ width: 100%; height: {env.PASSA_INOUT_HEIGHT}; }}
-    #pa-inout-in, #pb-inout-in, #sc-inout-in {{ background: {env.PASSA_IN_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
-    #pa-inout-out, #pb-inout-out, #sc-inout-out {{ background: {env.PASSA_OUT_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
+    #pa-inout, #pb-inout, #sc-inout, #bl-inout {{ width: 100%; height: {env.PASSA_INOUT_HEIGHT}; }}
+    #pa-inout-in, #pb-inout-in, #sc-inout-in, #bl-inout-in {{ background: {env.PASSA_IN_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
+    #pa-inout-out, #pb-inout-out, #sc-inout-out, #bl-inout-out {{ background: {env.PASSA_OUT_BG}; color: {env.PASSA_INOUT_TEXT}; content-align: center middle; text-align: center; }}
 
-    #pa-run-head, #pb-run-head, #sc-run-head {{ width: 100%; height: auto; }}
-    #pa-run-btn, #pb-run-btn, #sc-run-btn {{ min-width: 18; margin-right: 2; background: {env.PASSA_RUN_BTN_BG}; color: {env.PASSA_RUN_BTN_TEXT}; }}
-    #pa-run-status, #pb-run-status, #sc-run-status {{ width: 1fr; content-align: left middle; color: {env.MAIN_TEXT}; }}
+    #pa-run-head, #pb-run-head, #sc-run-head, #bl-run-head {{ width: 100%; height: auto; }}
+    #pa-run-btn, #pb-run-btn, #sc-run-btn, #bl-run-btn {{ min-width: 18; margin-right: 2; background: {env.PASSA_RUN_BTN_BG}; color: {env.PASSA_RUN_BTN_TEXT}; }}
+    #pa-run-status, #pb-run-status, #sc-run-status, #bl-run-status {{ width: 1fr; content-align: left middle; color: {env.MAIN_TEXT}; }}
     .pa-mono {{ width: 100%; height: auto; background: {env.PASSA_RUN_MONO_BG}; color: {env.PASSA_RUN_MONO_TEXT}; padding: 0 1; margin-bottom: 1; }}
     .run-scroll {{
         width: 100%; height: {env.RUN_PANEL_HEIGHT};
@@ -274,6 +274,18 @@ def build_css() -> str:
     .pa-table > .datatable--odd-row {{ background: {env.PASSA_TABLE_ROW_ODD}; }}
     .pa-table > .datatable--even-row {{ background: {env.PASSA_TABLE_ROW_EVEN}; }}
     .pa-table > .datatable--cursor {{ background: {env.PASSA_TABLE_CURSOR_BG}; color: {env.PASSA_TABLE_CURSOR_TEXT}; }}
+
+    /* ── bullet review rows (MyProfile tab) ──────────────────────────────── */
+    #bl-pending-list {{ width: 100%; height: {env.BULLET_LIST_HEIGHT}; overflow-x: hidden; scrollbar-size-vertical: 1; }}
+    .bullet-row {{ width: 100%; height: auto; margin-bottom: 1; padding: 1; background: {env.BULLET_ROW_BG}; border: round {env.BULLET_ROW_BORDER}; }}
+    .bullet-text {{ width: 1fr; color: {env.BULLET_TEXT_COLOR}; }}
+    .bullet-btn {{ width: {env.BULLET_BTN_WIDTH}; min-width: {env.BULLET_BTN_WIDTH}; height: 3; margin-left: 1; text-style: bold; color: {env.BULLET_BTN_TEXT}; }}
+    .bullet-tick {{ background: {env.BULLET_TICK_BG}; }}
+    .bullet-redo {{ background: {env.BULLET_REDO_BG}; }}
+    .bullet-cross {{ background: {env.BULLET_CROSS_BG}; }}
+    .bullet-edit-panel {{ width: 100%; height: auto; margin-top: 1; padding: 1; background: {env.BULLET_EDIT_BG}; border: round {env.BULLET_EDIT_BORDER}; }}
+    .bullet-edit-actions {{ width: 100%; height: auto; margin-top: 1; }}
+    .bullet-edit-btn {{ min-width: 16; margin-right: 1; }}
     """
 
 
@@ -497,6 +509,35 @@ def load_profile_data() -> dict:
             "sections": sections, "gaps": gaps, "confirmed": confirmed,
             "words": len(text.split()), "skills": rows, "scan": scan.name,
             "n_scored": len(scored)}
+
+
+def load_bullets_data() -> dict:
+    """Read bullets_checking.json (pending review + stale-confirmed flags) and bullets.json
+    (the confirmed evidence bank) fresh from the project root. Read-only — mutations go
+    through runner.confirm_bullet / remove_bullet / regenerate_bullet / refine_bullet /
+    save_manual_edit, which is what the row buttons call."""
+    root = project_root()
+
+    def read(name: str) -> dict:
+        p = root / name
+        if not p.exists():
+            return {}
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+
+    checking = read("bullets_checking.json")
+    confirmed = read("bullets.json")
+    return {
+        "pending": checking.get("bullets", []),
+        "staleConfirmed": set(checking.get("staleConfirmed", [])),
+        "confirmed": confirmed.get("bullets", []),
+        "generatedOn": checking.get("generatedOn"),
+        "totalChunks": checking.get("totalChunks"),
+        "cachedChunks": checking.get("cachedChunks"),
+        "extractedChunks": checking.get("extractedChunks"),
+    }
 
 
 def load_filters_data() -> dict:
@@ -1752,9 +1793,81 @@ class FiltersView(VerticalScroll):
         self.query_one("#fl-s-body", Static).update(self._table(rows_s))
 
 
-class ProfileView(VerticalScroll):
-    """Read-only view of myProfile.md, a JSON-export prompt, a RAG placeholder,
-    and a skills table with proof + relevance."""
+class BulletRow(Vertical):
+    """One pending bullet: text + skill tags + tick/redo/cross, plus a hidden inline edit
+    panel that redo (↻) reveals with three explicit modes (regenerate / save / refine)."""
+
+    class Action(Message):
+        def __init__(self, bullet_id: str, action: str, long: str = "") -> None:
+            self.bullet_id = bullet_id
+            self.action = action   # "confirm" | "remove" | "regenerate" | "save" | "refine"
+            self.long = long
+            super().__init__()
+
+    def __init__(self, bullet: dict) -> None:
+        super().__init__(id=f"bullet-{bullet['id']}", classes="bullet-row")
+        self.bullet = bullet
+        self._editing = False
+
+    def compose(self) -> ComposeResult:
+        b = self.bullet
+        skills = " · ".join(b.get("skills", []))
+        warn = f"\n[{env.BULLET_WARN_COLOR}]⚠ {b['warning']}[/]" if b.get("warning") else ""
+        text = f"{b.get('long', '')}\n[{env.BULLET_SKILL_COLOR}]{skills}[/]{warn}"
+        with Horizontal():
+            yield Static(text, classes="bullet-text")
+            yield Button(env.BULLET_TICK_LABEL, id=f"bl-tick-{b['id']}",
+                        classes="bullet-btn bullet-tick")
+            yield Button(env.BULLET_REDO_LABEL, id=f"bl-redo-{b['id']}",
+                        classes="bullet-btn bullet-redo")
+            yield Button(env.BULLET_CROSS_LABEL, id=f"bl-cross-{b['id']}",
+                        classes="bullet-btn bullet-cross")
+        with Vertical(id=f"edit-{b['id']}", classes="bullet-edit-panel"):
+            yield Input(value=b.get("long", ""), id=f"edit-long-{b['id']}")
+            with Horizontal(classes="bullet-edit-actions"):
+                yield Button(env.BULLET_REGEN_LABEL, id=f"bl-regen-{b['id']}",
+                            classes="bullet-edit-btn")
+                yield Button(env.BULLET_SAVE_LABEL, id=f"bl-save-{b['id']}",
+                            classes="bullet-edit-btn")
+                yield Button(env.BULLET_REFINE_LABEL, id=f"bl-refine-{b['id']}",
+                            classes="bullet-edit-btn")
+                yield Button(env.BULLET_CANCEL_EDIT_LABEL, id=f"bl-canceledit-{b['id']}",
+                            classes="bullet-edit-btn")
+
+    def on_mount(self) -> None:
+        self.query_one(f"#edit-{self.bullet['id']}").styles.display = "none"
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        bid = event.button.id or ""
+        bullet_id = self.bullet["id"]
+        if bid.startswith("bl-tick-"):
+            self.post_message(self.Action(bullet_id, "confirm"))
+        elif bid.startswith("bl-cross-"):
+            self.post_message(self.Action(bullet_id, "remove"))
+        elif bid.startswith("bl-redo-") or bid.startswith("bl-canceledit-"):
+            self._editing = not self._editing
+            self.query_one(f"#edit-{bullet_id}").styles.display = (
+                "block" if self._editing else "none")
+        elif bid.startswith("bl-regen-"):
+            self.post_message(self.Action(bullet_id, "regenerate"))
+        elif bid.startswith("bl-save-"):
+            edited = self.query_one(f"#edit-long-{bullet_id}", Input).value
+            self.post_message(self.Action(bullet_id, "save", long=edited))
+        elif bid.startswith("bl-refine-"):
+            edited = self.query_one(f"#edit-long-{bullet_id}", Input).value
+            self.post_message(self.Action(bullet_id, "refine", long=edited))
+
+
+class ProfileView(RunnableView, VerticalScroll):
+    """myProfile.md summary + skills table, and (new) the resume-bullet review workflow:
+    run extraction, then tick / redo / cross each candidate bullet below."""
+
+    PREFIX = "bl"
+    PASS_KEY = "bullets"
+    _pct = 0
+    _in = 0
+    _out = 0
 
     def compose(self) -> ComposeResult:
         with Container(id="pf-summary", classes="passa-section"):
@@ -1785,46 +1898,159 @@ class ProfileView(VerticalScroll):
         with Container(id="pf-skills", classes="passa-section"):
             yield Static("", id="pf-skills-body")
 
+        # ── bullet extraction + review (new) ─────────────────────────────────
+        with Collapsible(title=env.BULLET_RUN_TITLE, collapsed=False, id="bl-run",
+                         classes="passa-section"):
+            with Horizontal(id="bl-run-head"):
+                yield Button(env.BULLET_RUN_BTN_LABEL, id="bl-run-btn")
+                yield Static("idle", id="bl-status")
+                yield Static("idle · press Run to start", id="bl-run-status")
+            yield Static("", id="bl-run-job")
+            with VerticalScroll(id="bl-run-scroll", classes="run-scroll"):
+                yield Static("prompt sent", classes="pa-subtle")
+                yield Static(env.BULLET_RUN_IDLE_PROMPT, id="bl-run-prompt", classes="pa-mono")
+                yield Static("model output", classes="pa-subtle")
+                yield Static(env.BULLET_RUN_IDLE_OUTPUT, id="bl-run-output", classes="pa-mono")
+
+        with Container(id="bl-progress", classes="passa-section"):
+            with Horizontal(classes="pa-head"):
+                yield Static("progress", classes="pa-head-label")
+                yield Static("", id="bl-progress-count", classes="pa-head-count")
+            with Container(id="bl-bar"):
+                yield Static("", id="bl-bar-fill")
+            with Horizontal(id="bl-cards"):
+                yield _pa_metric("pending bullets", "0", "pa-in", "bl-card-in")
+                yield _pa_metric("stale confirmed", "0", "pa-out", "bl-card-out")
+                yield _pa_metric("tok/s", "—", "", "bl-card-tok")
+            yield Static("pending vs stale", classes="pa-subtle")
+            with Horizontal(id="bl-inout"):
+                yield Static("", id="bl-inout-in")
+                yield Static("", id="bl-inout-out")
+
+        with Container(id="bl-pending", classes="passa-section"):
+            with VerticalScroll(id="bl-pending-list"):
+                yield Static(env.BULLET_EMPTY_PENDING, classes="pa-subtle")
+
+        with Container(id="bl-confirmed", classes="passa-section"):
+            yield Static(env.BULLET_CONFIRMED_NOTE, classes="pa-subtle")
+            yield Static("", id="bl-confirmed-body")
+
     def on_mount(self) -> None:
         for sid, title in (("pf-summary", env.PROFILE_SEC_SUMMARY),
                            ("pf-add", env.PROFILE_SEC_ADD),
                            ("pf-json", env.PROFILE_SEC_JSON),
                            ("pf-rag", env.PROFILE_SEC_RAG),
-                           ("pf-skills", env.PROFILE_SEC_SKILLS)):
+                           ("pf-skills", env.PROFILE_SEC_SKILLS),
+                           ("bl-progress", env.BULLET_PROGRESS_TITLE),
+                           ("bl-pending", env.BULLET_PENDING_TITLE),
+                           ("bl-confirmed", env.BULLET_CONFIRMED_TITLE)):
             self.query_one(f"#{sid}").border_title = title
         self.refresh_data()
+
+    def on_resize(self, event) -> None:
+        self._draw_bars()
+
+    def _draw_bars(self) -> None:
+        try:
+            track = self.query_one("#bl-bar")
+            row = self.query_one("#bl-inout")
+        except Exception:
+            return
+        tw = track.size.width
+        if tw > 0:
+            self.query_one("#bl-bar-fill", Static).styles.width = max(0, round(tw * self._pct / 100))
+        rw = row.size.width
+        if rw > 0:
+            total = self._in + self._out
+            in_w = rw if total <= 0 else round(rw * self._in / total)
+            self.query_one("#bl-inout-in", Static).styles.width = in_w
+            self.query_one("#bl-inout-out", Static).styles.width = max(0, rw - in_w)
 
     def refresh_data(self) -> None:
         d = load_profile_data()
         if not d["exists"]:
             self.query_one("#pf-stats", Static).update(
                 f"[{env.PASSA_OUT_COLOR}]myProfile.md not found[/]")
-            return
-        self.query_one("#pf-stats", Static).update(
-            f"[{env.FILTERS_VALUE_COLOR}]{d['path']}[/]\n"
-            f"{len(d['sections'])} sections · {d['words']} words · "
-            f"[{env.PASSA_IN_COLOR}]{d['confirmed']} confirmed[/] · "
-            f"[{env.PASSA_OUT_COLOR}]{d['gaps']} gaps[/]")
-        self.query_one("#pf-body", Static).update(d["text"])
-        self.query_one("#pf-prompt", Static).update(
-            env.PROFILE_JSON_PROMPT + d["text"][:400] + "\n…")
+        else:
+            self.query_one("#pf-stats", Static).update(
+                f"[{env.FILTERS_VALUE_COLOR}]{d['path']}[/]\n"
+                f"{len(d['sections'])} sections · {d['words']} words · "
+                f"[{env.PASSA_IN_COLOR}]{d['confirmed']} confirmed[/] · "
+                f"[{env.PASSA_OUT_COLOR}]{d['gaps']} gaps[/]")
+            self.query_one("#pf-body", Static).update(d["text"])
+            self.query_one("#pf-prompt", Static).update(
+                env.PROFILE_JSON_PROMPT + d["text"][:400] + "\n…")
 
-        peak = max((r["score"] for r in d["skills"]), default=1) or 1
-        t = ruled_table(env.PROFILE_SKILL_COLS,
-                        [env.PASSA_RESULTS_ID_COLOR, env.FILTERS_VALUE_COLOR,
-                         env.PASSA_RESULTS_ID_COLOR, env.PASSA_RESULTS_ID_COLOR],
-                        env.PASSA_RESULTS_GRID_COLOR, env.PASSA_RESULTS_HEADER_COLOR,
-                        f"skills ({len(d['skills'])}) · relevance from {d['scan']}")
-        for r in d["skills"]:
-            sc = r["score"]
-            color = (env.PROFILE_REL_HIGH_COLOR if sc >= peak * 0.5 else
-                     env.PROFILE_REL_MID_COLOR if sc > 0 else env.PROFILE_REL_LOW_COLOR)
-            w = env.PROFILE_SKILL_BAR_W
-            filled = 0 if peak <= 0 else round(w * sc / peak)
-            bar = (f"[{color}]{env.PASSA_GATE_BAR_CHAR * filled}[/]"
-                   f"[{env.PASSA_GATE_TRACK_COLOR}]{env.PASSA_GATE_TRACK_CHAR * (w - filled)}[/]")
-            t.add_row(r["skill"], r["proof"], str(r["matched"]), f"{bar} {sc}")
-        self.query_one("#pf-skills-body", Static).update(t)
+            peak = max((r["score"] for r in d["skills"]), default=1) or 1
+            t = ruled_table(env.PROFILE_SKILL_COLS,
+                            [env.PASSA_RESULTS_ID_COLOR, env.FILTERS_VALUE_COLOR,
+                             env.PASSA_RESULTS_ID_COLOR, env.PASSA_RESULTS_ID_COLOR],
+                            env.PASSA_RESULTS_GRID_COLOR, env.PASSA_RESULTS_HEADER_COLOR,
+                            f"skills ({len(d['skills'])}) · relevance from {d['scan']}")
+            for r in d["skills"]:
+                sc = r["score"]
+                color = (env.PROFILE_REL_HIGH_COLOR if sc >= peak * 0.5 else
+                         env.PROFILE_REL_MID_COLOR if sc > 0 else env.PROFILE_REL_LOW_COLOR)
+                w = env.PROFILE_SKILL_BAR_W
+                filled = 0 if peak <= 0 else round(w * sc / peak)
+                bar = (f"[{color}]{env.PASSA_GATE_BAR_CHAR * filled}[/]"
+                       f"[{env.PASSA_GATE_TRACK_COLOR}]{env.PASSA_GATE_TRACK_CHAR * (w - filled)}[/]")
+                t.add_row(r["skill"], r["proof"], str(r["matched"]), f"{bar} {sc}")
+            self.query_one("#pf-skills-body", Static).update(t)
+
+        self._refresh_bullets()
+
+    def _refresh_bullets(self) -> None:
+        bd = load_bullets_data()
+        total = bd.get("totalChunks") or 0
+        processed = (bd.get("cachedChunks") or 0) + (bd.get("extractedChunks") or 0)
+        status = "done" if (total and processed >= total) else "idle"
+
+        pill = self.query_one("#bl-status", Static)
+        pill.update(f" {status} ")
+        bg, fg = env.PASSA_STATUS[status]
+        pill.styles.background = bg
+        pill.styles.color = fg
+
+        pct = int(round(processed / total * 100)) if total else 0
+        self.query_one("#bl-progress-count", Static).update(
+            f"{processed} / {total} · {pct}%" if total else "—")
+
+        pending = bd["pending"]
+        stale_ids = bd.get("staleConfirmed", set())
+        self.query_one("#bl-card-in-val", Static).update(str(len(pending)))
+        self.query_one("#bl-card-out-val", Static).update(str(len(stale_ids)))
+        self._pct, self._in, self._out = pct, len(pending), len(stale_ids)
+        self._draw_bars()
+        self.call_after_refresh(self._draw_bars)
+
+        # Mounting is async in Textual — run it as a worker (properly awaited, exclusive so a
+        # second refresh fired before the first finishes cancels it instead of racing it,
+        # which is what caused DuplicateIds when remove/mount were called unawaited).
+        self.run_worker(self._rebuild_pending_rows(pending), exclusive=True,
+                        group="bullets-rebuild")
+
+        confirmed = bd["confirmed"]
+        if confirmed:
+            t = ruled_table(["Bullet", "Skills"],
+                            [env.BULLET_TEXT_COLOR, env.BULLET_SKILL_COLOR],
+                            env.PASSA_RESULTS_GRID_COLOR, env.PASSA_RESULTS_HEADER_COLOR,
+                            f"confirmed ({len(confirmed)})")
+            for b in confirmed:
+                prefix = (f"[{env.BULLET_STALE_COLOR}]{env.BULLET_STALE_NOTE}[/] "
+                         if b["id"] in stale_ids else "")
+                t.add_row(f"{prefix}{b.get('long', '')}", " · ".join(b.get("skills", [])))
+            self.query_one("#bl-confirmed-body", Static).update(t)
+        else:
+            self.query_one("#bl-confirmed-body", Static).update(env.BULLET_EMPTY_CONFIRMED)
+
+    async def _rebuild_pending_rows(self, pending: list[dict]) -> None:
+        container = self.query_one("#bl-pending-list")
+        await container.remove_children()
+        if pending:
+            await container.mount_all([BulletRow(b) for b in pending])
+        else:
+            await container.mount(Static(env.BULLET_EMPTY_PENDING, classes="pa-subtle"))
 
 
 class UsageView(VerticalScroll):
@@ -2029,6 +2255,9 @@ class ApplaiGUI(App):
         if bid == "pf-copy":
             self.notify(env.PROFILE_COPY_NOTE, title="JSON export", timeout=5)
             return
+        if bid == "bl-run-btn":
+            self._start_bullet_pass()
+            return
         views = {"pa-run-btn": PassAView, "pb-run-btn": PassBView, "sc-run-btn": ScoreView}
         cls = views.get(event.button.id or "")
         if cls is None:
@@ -2077,6 +2306,64 @@ class ApplaiGUI(App):
         finally:
             self._pass_running = False
             self._pass_cancel = False
+
+    def _start_bullet_pass(self) -> None:
+        """Bullets don't go through the Model view's 4-column assignment grid — the input is
+        always myProfile.md and the output is always bullets_checking.json — so this bypasses
+        _start_pass()'s AssignCell lookup entirely."""
+        view = self.query_one(ProfileView)
+        if self._pass_running:
+            self._pass_cancel = True
+            self.notify("Stopping after the current chunk…", title="Cancel", timeout=3)
+            return
+        self._pass_running = True
+        self._pass_cancel = False
+        self._run_bullets_worker(view)
+
+    @work(thread=True, exclusive=True)
+    def _run_bullets_worker(self, view) -> None:
+        try:
+            for evt in runner.run_bullet_pass("myProfile.md", env.BULLET_MODEL_DEFAULT,
+                                              cancel=lambda: self._pass_cancel):
+                self.call_from_thread(view.apply_event, evt)
+        finally:
+            self._pass_running = False
+            self._pass_cancel = False
+
+    def on_bullet_row_action(self, message: BulletRow.Action) -> None:
+        """Tick / redo / cross from a BulletRow. Confirm/remove/save are instant file edits;
+        regenerate/refine call the LLM, so those run on a worker thread."""
+        view = self.query_one(ProfileView)
+        if message.action == "confirm":
+            runner.confirm_bullet(message.bullet_id)
+            view.refresh_data()
+        elif message.action == "remove":
+            runner.remove_bullet(message.bullet_id)
+            view.refresh_data()
+        elif message.action == "save":
+            short_guess = message.long[:40]
+            runner.save_manual_edit(message.bullet_id, message.long, short_guess)
+            view.refresh_data()
+        elif message.action in ("regenerate", "refine"):
+            if self._pass_running:
+                self.notify("Wait for the current run to finish first.",
+                           title="Bullets", severity="warning", timeout=4)
+                return
+            self._run_redo_worker(view, message.bullet_id, message.action, message.long)
+
+    @work(thread=True, exclusive=True)
+    def _run_redo_worker(self, view, bullet_id: str, action: str, edited_long: str) -> None:
+        try:
+            if action == "regenerate":
+                runner.regenerate_bullet(bullet_id, env.BULLET_MODEL_DEFAULT)
+            else:
+                runner.refine_bullet(bullet_id, edited_long, edited_long[:40],
+                                     env.BULLET_MODEL_DEFAULT)
+        except Exception as e:
+            self.call_from_thread(self.notify, f"redo failed: {e}",
+                                  title="Bullets", severity="error")
+            return
+        self.call_from_thread(view.refresh_data)
 
     def on_dbutton_pressed(self, message: DButton.Pressed) -> None:
         defaults = env.ASSIGN_DEFAULTS.get(message.key)
