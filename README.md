@@ -50,6 +50,33 @@ uv run python scripts/pass_b_coverage.py jobs/scan_2026-07-22
 uv run python scripts/score_jobs.py      jobs/scan_2026-07-22
 ```
 
+Every project file (`myProfile.md`, `config/*.json`, `bullets*.json`) is resolved from the
+repo root by `scripts/paths.py`, so these work from any directory — a relative scan path is
+taken as-is when it resolves against the cwd, and against the repo root otherwise.
+
+## GUI
+
+`gui/app.py` is a Textual TUI, so it needs a terminal — it cannot run under `pythonw.exe`.
+
+```bash
+uv run python gui/app.py     # or: python gui/app.py
+```
+
+Or double-click **`applai.cmd`** in the repo root, which `cd`s to the repo root and runs the
+same thing in a terminal window. It's a pointer to the source, not a build: edit `gui/*.py` or
+`scripts/*.py`, relaunch, and the changes are live. Don't freeze it into an `.exe` — that
+would copy the source and reintroduce a rebuild step for every edit.
+
+For a desktop icon, make a shortcut to Windows Terminal pointing at it:
+
+```powershell
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:USERPROFILE\Desktop\applAI.lnk")
+$s.TargetPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\wt.exe"
+$s.Arguments  = '--title applAI -d "<path to>\v1" cmd /c applai.cmd'
+$s.WorkingDirectory = "<path to>\v1"
+$s.Save()
+```
+
 Pick models per stage with env vars (see `scripts/llm.py`):
 
 ```bash
